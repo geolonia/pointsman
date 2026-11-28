@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { lookupFacts, resultError } from '../../src/facts';
-import { coderabbitModule, CodeRabbitFactProvider, ignoredBy, billableIn, headSince, outsideBlocks, plain } from '@pointsman/coderabbit';
+import { coderabbitModule, CodeRabbitFactProvider, ignoredBy, billableIn, headSince, outsideBlocks, plain, statusesFromRuns } from '@pointsman/coderabbit';
 import { ConfigError } from '@pointsman/module-api';
 import { changeSignature, GitHubFactProvider, hunkRanges, movedStart, TokenAuth } from '@pointsman/github';
 import { ModuleRouter, type FactProvider } from '../../src/facts';
@@ -19,6 +19,8 @@ const REPO = '/repos/octo-org/demo';
 const PR = `${REPO}/pulls/7`;
 const COMMENTS = `${REPO}/issues/7/comments`;
 const STATUSES = `${REPO}/commits/${HEAD}/statuses`;
+const RUNS = `${REPO}/commits/${HEAD}/check-runs`;
+const OTHER_RUNS = `${REPO}/commits/${'d'.repeat(40)}/check-runs`;
 const state = { pull_request: { repo: 'octo-org/demo', number: 7, head: HEAD } };
 const TOKEN = `test-${crypto.randomUUID()}`;
 const crSpec: FactSpec[] = [{ name: 'cr', type: 'coderabbit', at: '$.pull_request', not_reviewed: ['**/pnpm-lock.yaml'] }];
@@ -43,6 +45,13 @@ const idOf = (x: unknown) => [...JSON.stringify(x)].reduce((h, c) => (h * 31 + c
 const withId = <T extends object>(x: T) => ({ id: idOf(x), ...x });
 const review = (state: string, commit = HEAD, body = '', user: unknown = crBot) => withId({ user, state, commit_id: commit, body, submitted_at: AFTER });
 const status = (description: string, at = AFTER, creator: unknown = crBot, state = 'success') => ({ context: 'CodeRabbit', state, description, creator, created_at: at });
+/** CodeRabbit's check run (since early November 2026), as GitHub lists it. */
+const run = (status: string, conclusion: string | null, title: string, summary: string, at = AFTER, app: unknown = crApp, name = 'CodeRabbit') => ({
+  name, status, conclusion, app, output: { title, summary }, started_at: at, completed_at: status === 'completed' ? at : null,
+});
+const runs = (...list: unknown[]) => ({ total_count: list.length, check_runs: list });
+const FINISHED = () => run('completed', 'success', 'Finished', 'Result: Success - Review completed\nRun ID: `x`');
+const SKIPPED = () => run('completed', 'skipped', 'Review skipped: automatic reviews are disabled', 'Result: Skipped - Review skipped: automatic reviews are disabled\nRun ID: `x`');
 const comment = (body: string, updated = AFTER, user: unknown = crBot, app: unknown = crApp) => withId({ user, performed_via_github_app: app, author_association: 'NONE', body, created_at: updated, updated_at: updated });
 /** A summary with a limit notice, about the range ending at `head`. */
 const notice = (files: number, head = HEAD) =>
@@ -81,6 +90,8 @@ function routes(over: Record<string, Handler> = {}): Record<string, Handler> {
     [`${PR}/reviews`]: () => [],
     [COMMENTS]: () => [],
     [STATUSES]: () => [],
+    [RUNS]: () => runs(),
+    [OTHER_RUNS]: () => runs(),
     [`${REPO}/activity`]: () => [{ activity_type: 'push', before: '0'.repeat(40), after: HEAD, actor: { login: 'alice' }, timestamp: PUSHED }],
     [`${REPO}/pulls`]: () => [{ number: 6, head: { sha: 'd'.repeat(40) } }],
     [`${REPO}/commits/${'d'.repeat(40)}/statuses`]: () => [status('Review completed')],
@@ -134,6 +145,67 @@ describe('CodeRabbit (coderabbit)', () => {
     // Something of CodeRabbit's here: no need to look elsewhere.
     const { server } = await lookup(routes({ [STATUSES]: () => [status(IN_PROGRESS_TEXT, AFTER, crBot, 'pending')] }));
     expect(server.calls.some((c) => c.path === `${REPO}/pulls`)).toBe(false);
+  });
+
+  describe('CodeRabbit\'s check run (it reports as one since early November 2026, #372)', () => {
+    it('installed: a check run on another pull request\'s head counts, also when it has no statuses', async () => {
+      const noStatuses = { [`${REPO}/commits/${'d'.repeat(40)}/statuses`]: () => [] };
+      expect(await values(routes({ ...noStatuses, [OTHER_RUNS]: () => runs(SKIPPED()) }))).toMatchObject({ installed: true });
+      expect(await values(routes({ ...noStatuses, [OTHER_RUNS]: () => runs(FINISHED()) }))).toMatchObject({ installed: true });
+      expect(await values(routes({ ...noStatuses }))).toMatchObject({ installed: false });
+    });
+
+    it('installed: a run on this head counts too, without looking at other pull requests', async () => {
+      const { facts, server } = await lookup(routes({ [RUNS]: () => runs(SKIPPED()) }));
+      expect(facts.cr!.missing ? 'missing' : facts.cr!.values).toMatchObject({ installed: true, reviewed_head: false, in_progress: false });
+      expect(server.calls.some((c) => c.path === `${REPO}/pulls`)).toBe(false);
+    });
+
+    it('reviewed_head from "Result: Success - Review completed", the description the status had', async () => {
+      expect(await values(routes({ [RUNS]: () => runs(FINISHED()) }))).toMatchObject({ reviewed_any: true, reviewed_head: true, in_progress: false });
+    });
+
+    it('in_progress from a run not completed (queued or in progress)', async () => {
+      for (const s of ['in_progress', 'queued']) {
+        expect(await values(routes({ [RUNS]: () => runs(run(s, null, 'Review in progress', '')) })), s).toMatchObject({ in_progress: true, reviewed_head: false });
+      }
+    });
+
+    it('a skipped run is no review', async () => {
+      expect(await values(routes({ [RUNS]: () => runs(SKIPPED()) }))).toMatchObject({ reviewed_any: false, reviewed_head: false });
+    });
+
+    it('only CodeRabbit\'s app counts: a run named CodeRabbit by another app, or another run of its app, is not its review', async () => {
+      const otherApp = run('completed', 'success', 'Finished', 'Result: Success - Review completed', AFTER, { id: 1 });
+      const otherName = run('completed', 'success', 'Finished', 'Result: Success - Review completed', AFTER, crApp, 'Something else');
+      expect(await values(routes({ [RUNS]: () => runs(otherApp, otherName) }))).toMatchObject({ reviewed_head: false, in_progress: false });
+    });
+
+    it('a review that ran gives its start and its result, as the statuses did; a skipped run only its result', () => {
+      const START = '2026-10-22T02:00:00Z';
+      const END = '2026-10-22T02:20:00Z';
+      const AppRun = (status: string, conclusion: string | null, summary: string, started: string, completed: string) => ({ name: 'CodeRabbit', status, conclusion, title: 'Finished', summary, started, completed });
+      const finished = statusesFromRuns([AppRun('completed', 'success', 'Result: Success - Review completed', START, END)]);
+      expect(finished.map((s) => [s.description, s.at])).toEqual([['Review completed', END], ['Review in progress', START]]);
+      expect(finished.every((s) => s.by.login === 'coderabbitai[bot]' && s.by.id === 136622811)).toBe(true);
+      const skipped = statusesFromRuns([AppRun('completed', 'skipped', 'Result: Skipped - Review skipped: automatic reviews are disabled', START, END)]);
+      expect(skipped.map((s) => [s.description, s.at])).toEqual([['Review skipped: automatic reviews are disabled', END]]);
+      // A review that ended otherwise (failed, cancelled, timed out) started all the same.
+      for (const c of ['failure', 'cancelled', 'timed_out']) {
+        expect(statusesFromRuns([AppRun('completed', c, 'Result: Failed - Review failed', START, END)]).map((s) => [s.description, s.at]), c).toEqual([['Review failed', END], ['Review in progress', START]]);
+      }
+      // No summary in the expected form: the title.
+      expect(statusesFromRuns([AppRun('completed', 'success', '', START, END)]).map((s) => s.description)).toEqual(['Finished', 'Review in progress']);
+    });
+
+    it('in_progress for a queued run that has no time yet', async () => {
+      const queued = { ...run('queued', null, '', ''), started_at: null, completed_at: null };
+      expect(await values(routes({ [RUNS]: () => runs(queued) }))).toMatchObject({ in_progress: true });
+    });
+
+    it('a check-run answer GitHub cannot have given makes the fact missing, never "no review"', async () => {
+      expect(await reason(routes({ [RUNS]: () => ({ check_runs: 'x' }) }))).toBe('error');
+    });
   });
 
   it('ignored: the ignore line in the description, not inside CodeRabbit\'s own summary', async () => {

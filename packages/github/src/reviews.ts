@@ -97,6 +97,43 @@ export function statusHistory(v: unknown): Status[] {
   });
 }
 
+/**
+ * A check run one app made on a commit (the latest of each name, GitHub's
+ * default). Services that report as a check run instead of a commit status
+ * (CodeRabbit since early November 2026, geolonia/pointsman#372) are read
+ * from these.
+ */
+export interface AppRun {
+  name: string;
+  /** `queued`, `in_progress` or `completed`. */
+  status: string;
+  conclusion: string | null;
+  title: string;
+  summary: string;
+  /** When it started and when it completed ('' when GitHub gives none). */
+  started: string;
+  completed: string;
+}
+
+export function appRuns(v: unknown, app: number): AppRun[] {
+  if (!isObject(v) || !Array.isArray(v.check_runs)) throw new FactError('GitHub check runs: unexpected answer');
+  return v.check_runs.flatMap((r): AppRun[] => {
+    if (!isObject(r) || typeof r.name !== 'string' || typeof r.status !== 'string') throw new FactError('GitHub check runs: unexpected answer');
+    // Asked by app id already; a run of another app is never taken for this one's.
+    if (!isObject(r.app) || r.app.id !== app) return [];
+    const output = isObject(r.output) ? r.output : {};
+    return [{
+      name: r.name,
+      status: r.status,
+      conclusion: typeof r.conclusion === 'string' ? r.conclusion : null,
+      title: typeof output.title === 'string' ? output.title : '',
+      summary: typeof output.summary === 'string' ? output.summary : '',
+      started: time(r.started_at),
+      completed: time(r.completed_at),
+    }];
+  });
+}
+
 /** Review threads and requested reviewers, from GitHub's GraphQL API. */
 export interface ReviewState {
   /** Who is asked to review: accounts and teams (a team has login "<org>/<slug>" and bot false). */
