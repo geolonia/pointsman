@@ -12,6 +12,27 @@ the engine by commit in its config repository: to use a release, set
 (`git rev-parse 'v<version>^{commit}'`, for example `v0.2.0`, which also
 works for annotated tags).
 
+## 0.27.1 (2026-11-29)
+
+A fix for the CodeRabbit facts. CodeRabbit now reports as a check run, no longer as a commit status, and the facts read both again (#373, #372).
+
+For deployments:
+
+- Move `ref` in `engine.json` to the commit of `v0.27.1`, and change modules pinned with a version in `modules` to `@0.27.1` (for example `@pointsman/coderabbit@0.27.0` → `@pointsman/coderabbit@0.27.1`). No migration, no new secrets, no configuration change. The GitHub App for the facts needs Checks read. It has it already where it reads `github_checks`; otherwise add it.
+- **Decisions may change.** Profiles that read the CodeRabbit facts may decide differently from now on. Since early November 2026, `installed` was false on a fresh pull request, and `in_progress`, `reviewed_head` and `paid_for_head` could miss CodeRabbit's reviews. Now they see them again.
+
+What changed:
+
+- **CodeRabbit facts** (#373): between late October and early November 2026, CodeRabbit stopped setting its commit status `CodeRabbit` and began reporting as a check run of its GitHub App.
+  - **What is read:** the facts read both. A check run of CodeRabbit's app (by app id, named `CodeRabbit`) counts as a status of its bot. Its description is the text after `Result: … - ` in the summary ("Review completed", "Review skipped: …"); a run not yet completed is "Review in progress".
+  - **Start times:** a run that ran a review, whatever its end, also counts from its start, as the statuses did. So a review that started soon after a paid command counts for `paid_for_head` however long it took. A skipped run counts only at its end.
+  - **Untimed runs:** a queued run without a time counts as in progress.
+  - **Docs:** docs/profile-format.md "CodeRabbit reviews".
+- **GitHub module:** the snapshot reads one app's check runs on the head and on the recent heads (`headAppRuns`, `recentHeadAppRuns`).
+- **Threat model:**
+  - `P-SERVICE-ACCOUNT-ONLY` and two input rows name the check runs, matched by app id.
+  - It stays bound to `v0.24.1`.
+
 ## 0.27.0 (2026-11-29)
 
 The GitHub connector can post CodeRabbit's free commands itself (#369, #220): a new action kind, `coderabbit`. Nothing changes for a deployment that does not map it.
