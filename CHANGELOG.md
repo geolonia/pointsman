@@ -12,6 +12,32 @@ the engine by commit in its config repository: to use a release, set
 (`git rev-parse 'v<version>^{commit}'`, for example `v0.2.0`, which also
 works for annotated tags).
 
+## 0.27.0 (2026-11-29)
+
+The GitHub connector can post CodeRabbit's free commands itself (#369, #220): a new action kind, `coderabbit`. Nothing changes for a deployment that does not map it.
+
+For deployments:
+
+- Move `ref` in `engine.json` to the commit of `v0.27.0`, and change modules pinned with a version in `modules` to `@0.27.0` (for example `@pointsman/github@0.26.0` → `@pointsman/github@0.27.0`). No migration, no new secrets, no new GitHub App permission or event, no configuration change.
+- **To use `coderabbit`:**
+  1. Give the connector's GitHub App a CodeRabbit review seat. CodeRabbit ignores commands from accounts without one. It lists the app only after the app has opened a pull request in the organization, so let it open one throwaway pull request first.
+  2. Set a usage limit for the app's seat in CodeRabbit.
+  3. Map decision actions in `GITHUB_CONNECTOR` `actions`, for example `{ "do": "coderabbit", "command": "rate_limit" }`.
+
+What changed:
+
+- **GitHub connector** (#369): the action kind `coderabbit`, with `command` one of `review`, `approve` or `rate_limit`.
+  - **The comment:** the connector writes one comment with its marker, the command on a line of its own and the decision id. Never text from the pull request.
+  - **Records:** one per command, so `rate_limit`, `review` and `approve` can each be posted on one commit.
+  - **Posting again:** the same command may be posted again on the same commit after 10 minutes, at most 3 times per commit, profile and command, because CodeRabbit may ignore a command while busy or rate limited. A post left open by a stop keeps its reserved count.
+  - **Where it never posts:** a draft, a closed pull request, or one from a fork.
+  - **No paid review:** there is no command for `--use-credits`.
+  - **Docs:** docs/github-connector.md "CodeRabbit commands".
+- **Threat model:**
+  - `P-CONNECTOR-ACTIONS-MAPPED` covers `coderabbit`.
+  - New: `D-CONNECTOR-CODERABBIT-ALLOWANCE`. A command uses the allowance of the app's seat, not the pull request author's, and "posted" does not mean "reviewed".
+  - It stays bound to `v0.24.1`.
+
 ## 0.26.0 (2026-11-28)
 
 Limits on `state` for every decide request (#365, #98), and the GitHub connector approves nothing while a change request stands (#366). A request within the new limits is answered as before.
