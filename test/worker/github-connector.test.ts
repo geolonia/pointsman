@@ -1554,6 +1554,24 @@ describe('actions (switched on per profile action)', () => {
       expect((mem.data.get('acts') as any).done['pr-docs-check:coderabbit-review'].state).toBe('done');
     });
 
+    it('a retry of a post left pending keeps its reserved count, so the limit holds', async () => {
+      const { work, gh, mem, event } = await acting(CR('review'), light);
+      let t = 1_000_000;
+      work.now = () => t;
+      // The third post was reserved and the run stopped; no comment of it (or any earlier one) is on GitHub.
+      mem.data.set('acts', { head: HEAD, done: { 'pr-docs-check:coderabbit-review': { decision: 'd', state: 'pending', at: t, count: CODERABBIT_MAX_POSTS } } });
+      t += UNCLEAR_MS;
+      await event();
+      await work.run();
+      expect(posts(gh)).toHaveLength(1);
+      expect((mem.data.get('acts') as any).done['pr-docs-check:coderabbit-review']).toMatchObject({ state: 'done', count: CODERABBIT_MAX_POSTS });
+      // At the limit: never again on this commit.
+      t += CODERABBIT_REPEAT_MS;
+      await event();
+      await work.run();
+      expect(posts(gh)).toHaveLength(1);
+    });
+
     it('a CodeRabbit approve command is never taken for the app\'s own approval', async () => {
       const actions = { 'pr-docs-check': { light: { do: 'coderabbit' as const, command: 'approve' as const }, approve: { do: 'approve' as const } } };
       const { work, gh, mem, event } = await acting(actions, light);

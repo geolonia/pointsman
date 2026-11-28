@@ -946,7 +946,10 @@ export class PullRequestWork {
       // Not tried again for this commit by the run itself: a later review event decides again.
       if (requested === 'unknown') return { kind: 'skipped', text: 'approve: not done, more than 100 reviews and no review rule: whether a change request stands cannot be told' };
     }
-    const count = spec.do === 'coderabbit' ? { count: (repeat ? (record?.count ?? 1) : 0) + 1 } : {};
+    // A new post counts one more; a retry of a post left pending (no trace) keeps the count it reserved,
+    // so the limit holds even when the earlier comments are gone.
+    const count = spec.do !== 'coderabbit' ? {}
+      : { count: record?.state === 'pending' ? (record.count ?? 1) : (repeat ? (record?.count ?? 1) : 0) + 1 };
     acts.done[key] = { decision: decision.decision_id, state: 'pending', at: this.now(), base: pr.base, ...count };
     await this.#storage.put({ acts });
     try {
