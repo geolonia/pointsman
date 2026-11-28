@@ -51,6 +51,7 @@ function routes(over: Record<string, Handler> = {}): Record<string, Handler> {
     [`${PR}/reviews`]: () => [],
     [COMMENTS]: () => [],
     [STATUSES]: () => [],
+    [`${REPO}/commits/${HEAD}/check-runs`]: () => ({ total_count: 0, check_runs: [] }),
     [`${REPO}/activity`]: () => [{ activity_type: 'push', before: '0'.repeat(40), after: HEAD, actor: { login: 'alice' }, timestamp: at(30) }],
     ...over,
   };

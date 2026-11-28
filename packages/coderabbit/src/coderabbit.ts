@@ -2,7 +2,7 @@
 // over what the GitHub snapshot read (provider.ts reads, this file decides).
 // Only CodeRabbit's own account counts.
 
-import { isService, latestVerdict, type Account, type Comment, type Edit, type Editors, type Review, type ServiceAccount, type Status } from '@pointsman/github';
+import { isService, latestVerdict, type Account, type AppRun, type Comment, type Edit, type Editors, type Review, type ServiceAccount, type Status } from '@pointsman/github';
 
 /** CodeRabbit's bot account and its GitHub App (the same on every repository). */
 export const CODERABBIT: ServiceAccount = { login: 'coderabbitai[bot]', id: 136622811 };
@@ -25,6 +25,31 @@ export const commentByCodeRabbit = (c: Comment): boolean => isService(c.by, CODE
 
 /** A status CodeRabbit set on the commit. */
 export const statusByCodeRabbit = (s: Status): boolean => s.context === STATUS_CONTEXT && isService(s.by, CODERABBIT);
+
+/** "Result: Success - Review completed": the part after the dash, as the commit status's description had it. */
+const RESULT = /^Result: [A-Za-z]+ - ([^\n]+)/;
+
+/**
+ * CodeRabbit's check runs (its app, named "CodeRabbit") as the statuses it
+ * set before early November 2026, so every reading of the status keeps
+ * working (geolonia/pointsman#372): a run not completed is "Review in
+ * progress"; a completed one has the text after "Result: … - " in its
+ * summary ("Review completed", "Review skipped: …"), or else its title.
+ */
+export function statusesFromRuns(runs: AppRun[]): Status[] {
+  return runs.filter((r) => r.name === STATUS_CONTEXT).map((r) => {
+    const done = r.status === 'completed';
+    const result = RESULT.exec(r.summary)?.[1]?.trim();
+    return {
+      context: STATUS_CONTEXT,
+      state: !done ? 'pending' : r.conclusion === 'success' || r.conclusion === 'skipped' || r.conclusion === 'neutral' ? 'success' : 'failure',
+      description: !done ? IN_PROGRESS : result || r.title,
+      // The run is the app's own: its bot account, as a status of the app would name it.
+      by: { login: CODERABBIT.login, id: CODERABBIT.id, bot: true },
+      at: r.at,
+    };
+  });
+}
 
 const IGNORE = /@coderabbitai\s+ignore\b/i;
 const SUMMARY_START = '<!-- This is an auto-generated comment: release notes by coderabbit.ai -->';

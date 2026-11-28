@@ -7,10 +7,11 @@ import {
   FactError, FactMissingError, MAX_LOG_READ,
   type DecisionContext, type FactProvider, type FactResult, type FactScope, type LoggedDecision,
 } from '@pointsman/module-api';
-import { matchesAny, snapshotOf, type GitHubAuth, type Snapshot } from '@pointsman/github';
+import { matchesAny, snapshotOf, type GitHubAuth, type Snapshot, type Status } from '@pointsman/github';
 import type { CodeRabbitFactQuery } from './definition.ts';
 import {
-  byCodeRabbit, commentByCodeRabbit, editedByOthers, headSince, ignoredBy, installedFrom, isCodeRabbitThread, reviewValues, statedBillable, statusByCodeRabbit,
+  byCodeRabbit, CODERABBIT_APP, commentByCodeRabbit, editedByOthers, headSince, ignoredBy, installedFrom, isCodeRabbitThread, reviewValues, statedBillable, statusByCodeRabbit,
+  statusesFromRuns,
 } from './coderabbit.ts';
 import {
   budgetAt, lastAsked, observationsHere, observationsLogged, paidCommands, paidForHead, payments, queueAhead, queueWait, spendAfter, statedPriceForHead, takenSince,
@@ -18,6 +19,22 @@ import {
 
 /** Other pull requests whose head statuses tell whether CodeRabbit runs in a repository. */
 export const RECENT_PULL_REQUESTS = 5;
+/**
+ * What CodeRabbit reported on the head: its commit statuses, and its check
+ * runs read as statuses (it reports as a check run since early November
+ * 2026, geolonia/pointsman#372). Both, so older commits still count.
+ */
+async function headStatuses(s: Snapshot): Promise<Status[]> {
+  const [statuses, runs] = await Promise.all([s.headStatuses(), s.headAppRuns(CODERABBIT_APP)]);
+  return [...statusesFromRuns(runs), ...statuses];
+}
+
+/** The same for the heads of the newest other pull requests (whether CodeRabbit runs in the repository). */
+async function recentHeadStatuses(s: Snapshot): Promise<Status[][]> {
+  const [statuses, runs] = await Promise.all([s.recentHeadStatuses(RECENT_PULL_REQUESTS), s.recentHeadAppRuns(CODERABBIT_APP, RECENT_PULL_REQUESTS)]);
+  return [...statuses, ...runs.map(statusesFromRuns)];
+}
+
 /** How far back the budget and the queue read the client's decisions. */
 export const LOG_HOURS = 24;
 
@@ -70,10 +87,10 @@ export class CodeRabbitFactProvider implements FactProvider<CodeRabbitFactQuery>
   private async state(s: Snapshot, query: CodeRabbitFactQuery) {
     const { pr } = await s.base;
     const head = query.pr.head;
-    const [{ reviews, comments }, statuses, state, files, pushedAt] = await Promise.all([this.text(s), s.headStatuses(), s.reviewState(), s.files(), s.headPushedAt()]);
+    const [{ reviews, comments }, statuses, state, files, pushedAt] = await Promise.all([this.text(s), headStatuses(s), s.reviewState(), s.files(), s.headPushedAt()]);
     const r = reviewValues(reviews, statuses, head);
     const here = reviews.some(byCodeRabbit) || comments.some(commentByCodeRabbit) || statuses.some(statusByCodeRabbit);
-    const installed = await installedFrom(here, () => s.recentHeadStatuses(RECENT_PULL_REQUESTS));
+    const installed = await installedFrom(here, () => recentHeadStatuses(s));
     // The head has the same change as the commit CodeRabbit approved: a rebase, nothing new to review.
     let rebaseOnly: boolean | null = false;
     if (r.approved !== null && r.approved !== head) rebaseOnly = await s.sameChange(r.approved, head);
@@ -130,7 +147,7 @@ export class CodeRabbitFactProvider implements FactProvider<CodeRabbitFactQuery>
     const { pr } = await s.base;
     const head = query.pr.head;
     const prHours = query.pr_hours ?? 48;
-    const [{ reviews, comments, editors }, statuses, pushedAt, rows] = await Promise.all([this.text(s), s.headStatuses(), s.headPushedAt(), readLog(ctx, scope, Math.max(prHours, query.window_hours ?? 5))]);
+    const [{ reviews, comments, editors }, statuses, pushedAt, rows] = await Promise.all([this.text(s), headStatuses(s), s.headPushedAt(), readLog(ctx, scope, Math.max(prHours, query.window_hours ?? 5))]);
     const apps = query.payer_apps ?? [];
     const billable = statedBillable(comments, head, pushedAt) ?? ownBillable(await s.files(), query.not_reviewed ?? []);
     const price = Math.round((statedPriceForHead(comments, head, pushedAt) ?? billable * query.usd_per_file) * 100) / 100;

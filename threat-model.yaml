@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: pointsman
-prose_version: "threat-model.md@sha256:74b685a87a08630aaa7e9986659fa80e3b86b3b7e7ef8f8cac98c36a82a02ea8"
+prose_version: "threat-model.md@sha256:6929caf7fcdb3c856b23848dafd5aeb5a0ee8dbd9d5b33f8b1164b7b947c44bf"
 model_status: accepted
 triage_policy: strict
 confidence: {documented: 477, maintainer: 84, inferred: 0, assumption: 0}

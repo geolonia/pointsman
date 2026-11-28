@@ -16,8 +16,8 @@ import { ageInDays, bumpFacts, devOnlyInRepository, manifestsToRead, NO_BUMP, ty
 import { publishTimes, REGISTRY_TIMEOUT_MS } from './npm';
 import { actionFolderOf, actionFolders, kindOf, MAX_FILE_BYTES, MAX_PARSED_FILES, type WorkflowFile } from './workflows';
 import {
-  comments, EDITORS_QUERY, editors, REVIEW_STATE_QUERY, reviews, reviewState, statusHistory,
-  type Comment, type Editors, type Review, type ReviewState, type Status,
+  appRuns, comments, EDITORS_QUERY, editors, REVIEW_STATE_QUERY, reviews, reviewState, statusHistory,
+  type AppRun, type Comment, type Editors, type Review, type ReviewState, type Status,
 } from './reviews';
 import type { GitHubAuth } from './auth';
 import { get, getJson, graphql, nextCursor, readJson } from './requests';
@@ -530,6 +530,14 @@ export class Snapshot {
     });
   }
 
+  /** The check runs one app made on the head commit (the latest of each name). */
+  headAppRuns(app: number): Promise<AppRun[]> {
+    return this.part(`appRuns:${app}`, async () => {
+      await this.base;
+      return appRuns(await this.json(`${this.repoPath}/commits/${this.ref.head}/check-runs?app_id=${app}&per_page=${PER_PAGE}`, 'check runs'), app);
+    });
+  }
+
   /** Review requests and review threads (GraphQL), checked against the head. They do not depend on the base, so it is not compared here. */
   reviewState(): Promise<ReviewState> {
     return this.part('reviewState', async () => {
@@ -574,13 +582,28 @@ export class Snapshot {
    */
   recentHeadStatuses(n: number): Promise<Status[][]> {
     return this.part(`recent:${n}`, async () => {
+      const heads = await this.recentHeads(n);
+      return Promise.all(heads.map(async (sha) => statusHistory(await this.json(`${this.repoPath}/commits/${sha}/statuses?per_page=${PER_PAGE}`, 'statuses'))));
+    });
+  }
+
+  /** The check runs one app made on the head commits of the newest other pull requests (as recentHeadStatuses). */
+  recentHeadAppRuns(app: number, n: number): Promise<AppRun[][]> {
+    return this.part(`recentRuns:${app}:${n}`, async () => {
+      const heads = await this.recentHeads(n);
+      return Promise.all(heads.map(async (sha) => appRuns(await this.json(`${this.repoPath}/commits/${sha}/check-runs?app_id=${app}&per_page=${PER_PAGE}`, 'check runs'), app)));
+    });
+  }
+
+  /** The head commits of the repository's newest other pull requests (at most `n`, open or closed), read once. */
+  private recentHeads(n: number): Promise<string[]> {
+    return this.part(`recentHeads:${n}`, async () => {
       const list = await this.json(`${this.repoPath}/pulls?state=all&sort=created&direction=desc&per_page=${Math.min(n + 1, PER_PAGE)}`, 'pull requests');
       if (!Array.isArray(list)) throw new FactError('GitHub pull requests: unexpected answer');
-      const heads = list
+      return list
         .filter((p) => isObject(p) && p.number !== this.ref.number && isObject(p.head) && typeof p.head.sha === 'string' && /^[0-9a-f]{40}$/i.test(p.head.sha))
         .slice(0, n)
         .map((p) => ((p as Record<string, Record<string, string>>).head!.sha!).toLowerCase());
-      return Promise.all(heads.map(async (sha) => statusHistory(await this.json(`${this.repoPath}/commits/${sha}/statuses?per_page=${PER_PAGE}`, 'statuses'))));
     });
   }
 

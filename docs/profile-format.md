@@ -943,6 +943,15 @@ facts:
 | `outside_diff_findings` | CodeRabbit's latest review with text has findings outside the diff (they are not threads). An approval without text does not take them back. |
 | `billable_files`, `price_stated` | The files a review would bill: CodeRabbit's own count for this head when it stated one (`price_stated` true), else the changed files minus `not_reviewed` (a renamed file counts once). A count is for this head only when CodeRabbit's comment names the head as the end of the range it is about (`between <commit> and <head>`): it edits its summary in place, so the time of an edit does not tell. |
 
+Status or check run: until late October 2026 CodeRabbit set a commit
+status `CodeRabbit`; since early November it reports as a check run
+`CodeRabbit` of its GitHub App instead. Both are read. A check run of
+CodeRabbit's app (by its app id) counts as a status of its bot. Its
+description is the text after `Result: … - ` in the run's summary
+("Review completed", "Review skipped: …"), or "Review in progress" while
+the run is not completed. A check run of another app with the same name
+does not count.
+
 Only CodeRabbit's own account counts: reviews and statuses of its bot
 (login `coderabbitai[bot]` and its account id), comments of its bot made
 through its GitHub App. Anyone else who writes the same text, or an account
@@ -1025,7 +1034,7 @@ settings (`FACTS_GITHUB` `token` or `app`, so choose `@pointsman/github`
 too), `mock` gives fixed answers (CodeRabbit runs and has not reviewed;
 one billable file), `off` (default) makes the facts missing. Permissions
 as for the GitHub facts: pull requests, contents (to compare commits),
-commit statuses.
+commit statuses, checks.
 
 ### GitHub workflows
 
