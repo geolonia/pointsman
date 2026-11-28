@@ -44,10 +44,11 @@ export function statusesFromRuns(runs: AppRun[]): Status[] {
     if (r.status !== 'completed') return [inProgress];
     const done = r.conclusion === 'success' || r.conclusion === 'skipped' || r.conclusion === 'neutral';
     const result = { context: STATUS_CONTEXT, state: done ? 'success' : 'failure', description: RESULT.exec(r.summary)?.[1]?.trim() || r.title, by, at: r.completed || r.started };
-    // A review that ran: its start too, as the statuses had it ("Review in progress", then the result),
-    // so a review that started soon after a paid command counts for it however long it took.
+    // A review that ran, whatever its end (success, failure, cancelled, timed out): its start too, as the
+    // statuses had it ("Review in progress", then the result), so a review that started soon after a paid
+    // command counts for it however long it took. A skipped run started no review: only its result.
     // The result first: at the same time, it is the latest (the sort is stable).
-    return r.conclusion === 'success' && r.started ? [result, inProgress] : [result];
+    return r.conclusion !== 'skipped' && r.started ? [result, inProgress] : [result];
   });
 }
 

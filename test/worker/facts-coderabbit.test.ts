@@ -190,6 +190,10 @@ describe('CodeRabbit (coderabbit)', () => {
       expect(finished.every((s) => s.by.login === 'coderabbitai[bot]' && s.by.id === 136622811)).toBe(true);
       const skipped = statusesFromRuns([AppRun('completed', 'skipped', 'Result: Skipped - Review skipped: automatic reviews are disabled', START, END)]);
       expect(skipped.map((s) => [s.description, s.at])).toEqual([['Review skipped: automatic reviews are disabled', END]]);
+      // A review that ended otherwise (failed, cancelled, timed out) started all the same.
+      for (const c of ['failure', 'cancelled', 'timed_out']) {
+        expect(statusesFromRuns([AppRun('completed', c, 'Result: Failed - Review failed', START, END)]).map((s) => [s.description, s.at]), c).toEqual([['Review failed', END], ['Review in progress', START]]);
+      }
       // No summary in the expected form: the title.
       expect(statusesFromRuns([AppRun('completed', 'success', '', START, END)]).map((s) => s.description)).toEqual(['Finished', 'Review in progress']);
     });
