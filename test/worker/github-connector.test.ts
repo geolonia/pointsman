@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import githubModule, {
   AppGitHub, GitHubError, GitHubHistoryLimit, actingScope, actionOf, botReviewOf, checkDecision, httpEngine, actsOnGitHub, authorText, readsDiff, scopeFor, checkOutput, connectorGitHub, connectorScope, connectorSettings, githubConnector, pullRequestWork, RetryError, targetsOf,
-  type CheckRunOutput, type ConnectorGitHub, type ConnectorSettings, type Decision, type ObjectStorage, type OwnApproval, type PullRequestInfo, type ReviewSummary, UNCLEAR_MS,
+  type CheckRunOutput, type ConnectorGitHub, type ConnectorSettings, type Decision, type ObjectStorage, type OwnApproval, type PullRequestInfo, type ReviewSummary, UNCLEAR_MS, CODERABBIT_MAX_POSTS, CODERABBIT_REPEAT_MS, markerOf,
 } from '@pointsman/github';
 import { ConfigError, type EngineApi } from '@pointsman/module-api';
 
@@ -1456,6 +1456,134 @@ describe('actions (switched on per profile action)', () => {
     gh.github.findComment = findComment;
     await work.run();
     expect(gh.github.comments).toHaveLength(1);
+  });
+
+  describe('coderabbit', () => {
+    const CR = (command: 'review' | 'approve' | 'rate_limit') => ({ 'pr-docs-check': { light: { do: 'coderabbit' as const, command } } });
+    const light = (p: string) => Response.json(decision(p, { action: 'light' }));
+    const MENTION = '@' + 'coderabbitai';
+    const posts = (gh: { github: { comments: string[] } }) => gh.github.comments.filter((c) => c.includes(MENTION));
+
+    it('takes one of the free commands, nothing else', () => {
+      const env = { GITHUB_APP_ID: String(APP_ID), GITHUB_APP_PRIVATE_KEY: KEY, GITHUB_WEBHOOK_SECRET: SECRET, POINTSMAN_URL: 'https://pointsman.example.org', POINTSMAN_TOKEN: 'pm_x' };
+      const conf = (spec: unknown) => ({ ...env, GITHUB_CONNECTOR: JSON.stringify({ repos: ['a/b'], profiles: ['p'], actions: { p: { light: spec } } }) });
+      for (const command of ['review', 'approve', 'rate_limit']) {
+        expect(connectorSettings(conf({ do: 'coderabbit', command }))!.actions.p!.light).toEqual({ do: 'coderabbit', command });
+      }
+      for (const command of [undefined, 'review --use-credits', 'rate limit', 'resolve', 1]) {
+        expect(() => connectorSettings(conf({ do: 'coderabbit', command })), String(command)).toThrow(/"command" must be one of review, approve, rate_limit/);
+      }
+      expect(() => connectorSettings(conf({ do: 'coderabbit', command: 'review', text: 'x' }))).toThrow(/unknown key text/);
+    });
+
+    it('posts the fixed command once per head, with its marker and the decision id, and says so on the check run', async () => {
+      const { work, gh, mem, event } = await acting(CR('rate_limit'), light);
+      await work.run();
+      await event();
+      await work.run();
+      expect(posts(gh)).toHaveLength(1);
+      const [marker, command, blank, footer] = posts(gh)[0]!.split('\n');
+      expect(marker).toBe(markerOf(HEAD, 'pr-docs-check', 'coderabbit-rate_limit'));
+      expect(command).toBe(`${MENTION} rate limit`);
+      expect(blank).toBe('');
+      expect(footer).toMatch(/^<sub>Pointsman, decision `[0-9a-f-]{36}` on [0-9a-f]{7}<\/sub>$/);
+      expect(gh.calls.filter((c) => c.output).at(-1)!.output!.summary).toContain('CodeRabbit command posted: rate limit');
+      // Its own record, which does not end in ":approve" (the app's approvals).
+      expect(Object.keys((mem.data.get('acts') as any).done)).toEqual(['pr-docs-check:coderabbit-rate_limit']);
+      gh.github.state.head = HEAD2;
+      await event();
+      await work.run();
+      expect(posts(gh)).toHaveLength(2);
+    });
+
+    it('keeps one record per command, so rate_limit, review and approve all happen on one commit', async () => {
+      const actions = { 'pr-docs-check': {
+        check: { do: 'coderabbit' as const, command: 'rate_limit' as const },
+        'request-review': { do: 'coderabbit' as const, command: 'review' as const },
+        'coderabbit-approve': { do: 'coderabbit' as const, command: 'approve' as const },
+      } };
+      let next = 'check';
+      const { work, gh, mem, event } = await acting(actions, (p) => Response.json(decision(p, { action: next })));
+      await work.run();
+      for (const action of ['request-review', 'coderabbit-approve']) {
+        next = action;
+        await event();
+        await work.run();
+      }
+      expect(posts(gh).map((c) => c.split('\n')[1])).toEqual([`${MENTION} rate limit`, `${MENTION} review`, `${MENTION} approve`]);
+      expect(Object.keys((mem.data.get('acts') as any).done).sort()).toEqual(['pr-docs-check:coderabbit-approve', 'pr-docs-check:coderabbit-rate_limit', 'pr-docs-check:coderabbit-review']);
+    });
+
+    it('posts a command again on the same commit only after 10 minutes, at most 3 times', async () => {
+      const { work, gh, mem, event } = await acting(CR('review'), light);
+      let t = 1_000_000;
+      work.now = () => t;
+      await work.run();
+      // Too soon: not again.
+      t += CODERABBIT_REPEAT_MS - 1;
+      await event();
+      await work.run();
+      expect(posts(gh)).toHaveLength(1);
+      for (const expected of [2, 3, 3]) {
+        t += CODERABBIT_REPEAT_MS;
+        await event();
+        await work.run();
+        expect(posts(gh)).toHaveLength(expected);
+      }
+      expect((mem.data.get('acts') as any).done['pr-docs-check:coderabbit-review']).toMatchObject({ state: 'done', count: CODERABBIT_MAX_POSTS });
+      expect(gh.calls.filter((c) => c.output).at(-1)!.output!.summary).toContain('already done for this commit');
+    });
+
+    it('is not done for a draft, a closed pull request or one from a fork', async () => {
+      for (const pr of [{ draft: true }, { open: false }, { fork: true }]) {
+        const { work, gh } = await acting(CR('review'), light, pr);
+        await work.run();
+        expect(posts(gh), JSON.stringify(pr)).toEqual([]);
+        // A closed pull request gets no run at all (no check run); a draft and a fork's get one that says why.
+        if (pr.open !== false) expect(gh.calls.filter((c) => c.output).at(-1)!.output!.summary, JSON.stringify(pr)).toContain('coderabbit: not done for a draft, a closed pull request or one from a fork');
+      }
+    });
+
+    it('settles a post left open by a stop through its marker, without posting again', async () => {
+      const { work, gh, mem, event } = await acting(CR('review'), light);
+      mem.data.set('acts', { head: HEAD, done: { 'pr-docs-check:coderabbit-review': { decision: 'd', state: 'pending', at: Date.now(), count: 1 } } });
+      gh.github.comments.push(`${markerOf(HEAD, 'pr-docs-check', 'coderabbit-review')}\n${MENTION} review`);
+      await event();
+      await work.run();
+      expect(posts(gh)).toHaveLength(1);
+      expect((mem.data.get('acts') as any).done['pr-docs-check:coderabbit-review'].state).toBe('done');
+    });
+
+    it('a retry of a post left pending keeps its reserved count, so the limit holds', async () => {
+      const { work, gh, mem, event } = await acting(CR('review'), light);
+      let t = 1_000_000;
+      work.now = () => t;
+      // The third post was reserved and the run stopped; no comment of it (or any earlier one) is on GitHub.
+      mem.data.set('acts', { head: HEAD, done: { 'pr-docs-check:coderabbit-review': { decision: 'd', state: 'pending', at: t, count: CODERABBIT_MAX_POSTS } } });
+      t += UNCLEAR_MS;
+      await event();
+      await work.run();
+      expect(posts(gh)).toHaveLength(1);
+      expect((mem.data.get('acts') as any).done['pr-docs-check:coderabbit-review']).toMatchObject({ state: 'done', count: CODERABBIT_MAX_POSTS });
+      // At the limit: never again on this commit.
+      t += CODERABBIT_REPEAT_MS;
+      await event();
+      await work.run();
+      expect(posts(gh)).toHaveLength(1);
+    });
+
+    it('a CodeRabbit approve command is never taken for the app\'s own approval', async () => {
+      const actions = { 'pr-docs-check': { light: { do: 'coderabbit' as const, command: 'approve' as const }, approve: { do: 'approve' as const } } };
+      const { work, gh, mem, event } = await acting(actions, light);
+      await work.run();
+      expect(posts(gh)).toHaveLength(1);
+      // A new base: the app's approvals of the old base are settled and dismissed; the command's record is not one of them.
+      gh.github.state.base = 'release';
+      await event();
+      await work.run();
+      expect(ops(gh.calls).filter((o) => o === 'dismiss')).toEqual([]);
+      expect((mem.data.get('acts') as any).done['pr-docs-check:coderabbit-approve']).toBeDefined();
+    });
   });
 
   describe('copilot_review', () => {

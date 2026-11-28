@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: pointsman
-prose_version: "threat-model.md@sha256:7c27d7425d4758493fbf8014517d9e8802aefc96d2b8c03adb8169d2bd5f0c36"
+prose_version: "threat-model.md@sha256:74b685a87a08630aaa7e9986659fa80e3b86b3b7e7ef8f8cac98c36a82a02ea8"
 model_status: accepted
 triage_policy: strict
 confidence: {documented: 477, maintainer: 84, inferred: 0, assumption: 0}
@@ -1867,7 +1867,7 @@ properties_claimed:
     kind: integrity
     components: [connector-github]
     tier: security-critical
-    conditions: "neutral check runs, the decision comment where set, dismissals of its own approvals, and only the actions a deployment maps from the fixed list comment, label, request_reviewer, approve, keep_approval, and since pointsman#220 (v0.17.0) copilot_review (the one fixed Copilot reviewer, no settings; skipped when Copilot is already requested or reviewed the head, by account id; done only when GitHub lists Copilot; nothing asked if the head moved since the decision; never for a fork or closed pull request); fixed comment text, never pull-request text; nothing for a test decision or an invalid answer; at most once per head, profile and kind with the record written first; nothing while a person checks the decision, and since pointsman#221 (v0.16.0) their answer is the action through the same table; refused actions not retried for that commit; since pointsman#236 (v0.18.0) copilot_review on a pull request with more than 1,000 reviews asks nothing and is recorded as failed for that commit; since pointsman#319 (`v0.23.0`) a pull request without a known state or draft, or a list answer that is not a list, is an error, never closed or empty, and a comment past the first 1,000 is not known, so nothing is written twice"
+    conditions: "neutral check runs, the decision comment where set, dismissals of its own approvals, and only the actions a deployment maps from the fixed list comment, label, request_reviewer, approve, keep_approval, and since pointsman#220 (v0.17.0) copilot_review (the one fixed Copilot reviewer, no settings; skipped when Copilot is already requested or reviewed the head, by account id; done only when GitHub lists Copilot; nothing asked if the head moved since the decision; never for a fork or closed pull request) and since pointsman#369 (not yet released) coderabbit (one comment with a fixed CodeRabbit command, review, approve or rate limit, with the marker and decision id; never for a draft, closed or fork pull request; one record per command, posted again on the same commit only after 10 minutes, at most 3 times; no paid review); fixed comment text, never pull-request text; nothing for a test decision or an invalid answer; at most once per head, profile and kind with the record written first; nothing while a person checks the decision, and since pointsman#221 (v0.16.0) their answer is the action through the same table; refused actions not retried for that commit; since pointsman#236 (v0.18.0) copilot_review on a pull request with more than 1,000 reviews asks nothing and is recorded as failed for that commit; since pointsman#319 (`v0.23.0`) a pull request without a known state or draft, or a list answer that is not a list, is an error, never closed or empty, and a comment past the first 1,000 is not known, so nothing is written twice"
     violation_symptoms: [x-unauthorized-write, wrong-output]
     provenance: {kind: documented, source: "docs/github-connector.md \"Actions\": \"This is the whole list: a deployment can switch actions on, never add one\""}
   - id: P-CONNECTOR-APPROVE-HEAD
@@ -2166,6 +2166,12 @@ properties_disclaimed:
     tier: correctness-only
     false_friend: false
     provenance: {kind: documented, source: "docs/github-connector.md \"Answering in the pull request\", Personal data"}
+  - id: D-CONNECTOR-CODERABBIT-ALLOWANCE
+    components: [connector-github]
+    conditions: "since pointsman#369 (not yet released) a coderabbit command uses the allowance of the account that posts it, the app's review seat, not the pull request author's; without a seat CodeRabbit ignores it without an answer (tested 2026-11-28); the deployment sets a usage limit for the app's seat; no paid review is posted; basis: stated"
+    tier: correctness-only
+    false_friend: true
+    provenance: {kind: documented, source: "docs/github-connector.md \"CodeRabbit commands\""}
   - id: D-CONNECTOR-COPILOT-COST
     components: [connector-github]
     conditions: "since pointsman#220 (v0.17.0) each Copilot review the connector asks for uses Copilot premium requests billed as GitHub decides for an app's request; at most once per head and never for a fork, but no cap per pull request or per day; the profile's rules and the organization's Copilot budget limit it; basis: stated, and a maintainer ruling (2026-10-25, Q46)"

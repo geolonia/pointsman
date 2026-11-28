@@ -24,7 +24,7 @@ export interface ObjectStorage {
 export interface Acts {
   head: string;
   /** `base`: the base branch it was done on (none in older records): an approval on another base is settled and dismissed (#settleOtherBase). */
-  done: Record<string, { decision: string; state: 'pending' | 'done' | 'failed'; at: number; base?: string }>;
+  done: Record<string, { decision: string; state: 'pending' | 'done' | 'failed'; at: number; base?: string; count?: number }>;
 }
 
 /** The approvals the connector gave and that may still stand: only these are ever dismissed. */

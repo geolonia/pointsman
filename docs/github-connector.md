@@ -108,6 +108,7 @@ The connector carries out an action only where the deployment maps a profile's d
 | `approve` | none | Approves the head commit the decision was made on. |
 | `keep_approval` | none | Does nothing on GitHub: the app's approval of the head commit, if it gave one, is not withdrawn. For a decision that says "already approved". Only in a profile that also maps an action to `approve`. |
 | `copilot_review` | none | Asks Copilot for a review of the pull request ([below](#copilot-reviews)). |
+| `coderabbit` | `command`: `review`, `approve` or `rate_limit` | Writes that CodeRabbit command as a comment (`@coderabbitai review`, `@coderabbitai approve`, `@coderabbitai rate limit`), with the decision id ([below](#coderabbit-commands)). |
 
 This is the whole list: a deployment can switch actions on, never add one. A decision action that is not mapped gets only its check run, as in shadow mode, and the check run says which action was done or why not.
 
@@ -117,7 +118,7 @@ Rules for every action:
 - **A stop in between:** a record left open is settled by its trace on GitHub (the comment or approval with its marker, the labels, the requested reviewers). Without a trace, the action may be done again only after 10 minutes; the connector looks again then, also without a new event. Comments and reviews are read up to 1,000, oldest first: a trace among them counts; when it is not among them and there are more, whether it is there is not known, so the action is not done again. A list that GitHub answers with something other than a list is an error (tried again later), never an empty list, and so is a pull request without a state (`open` or `closed`) or a draft flag: never read as closed, which would close the open questions.
 - **A person first:** while a person still checks the decision (the profile's `people_check`, `review: pending`), nothing is done. Once they answered, their answer is the action ([Asking a person](#asking-a-person)).
 - **Refused by GitHub** (no permission, a reviewer who cannot be asked): shown on the check run and logged, and not tried again for that commit. Busy or down: tried again later.
-- **One record per profile and kind:** two decision actions of one profile mapped to the same kind (for example two `label` actions) are done only once per commit, whichever comes first.
+- **One record per profile and kind:** two decision actions of one profile mapped to the same kind (for example two `label` actions) are done only once per commit, whichever comes first. For `coderabbit` the record is per command, so `rate_limit`, `review` and `approve` can each be posted on one commit.
 
 For `approve` also:
 
@@ -143,6 +144,17 @@ For `copilot_review` also:
 - **Cost:** each Copilot review uses Copilot premium requests, billed as GitHub decides for a request made by an app. The connector asks at most once per commit; how many commits get a review is up to the profile. Use `skip_drafts` ([Chains](#chains)) and a rule on [`github_copilot`](profile-format.md#github-pull-requests) (for example its `reviews` count) to limit it, and keep a Copilot budget in the organization.
 - Copilot reads the pull request's code and text. Map `copilot_review` only where your organization allows Copilot code review for these repositories. The connector never reads what Copilot writes.
 - Not yet tried with a GitHub App (only with `github-actions[bot]`): check the first request when you switch it on.
+
+### CodeRabbit commands
+
+For `coderabbit` also:
+
+- **The app needs a CodeRabbit review seat.** CodeRabbit acts only on commands from accounts with a seat; without one it ignores the app's comments without an answer, and the check run still says the command was posted. CodeRabbit lists an account only after it has opened a pull request in the organization, so let the app open one throwaway pull request once, then assign it a seat in CodeRabbit (tested 2026-11-28, pointsman#220).
+- **Whose allowance:** a command uses the allowance of the account that posts it, here the app's seat, not the pull request author's. Set a usage limit for the app's seat in CodeRabbit. The connector never posts a paid review (`--use-credits`): there is no command for it.
+- **Fixed text.** The comment holds the connector's marker, the command on a line of its own and a line with the decision id. Never text from the pull request or the decision.
+- **Again on the same commit:** CodeRabbit may ignore a command (busy, rate limited), and `rate limit` needs a fresh answer. So a later decision may post the same command again on the same commit, once 10 minutes have passed since the last post, at most 3 times per commit, profile and command. CodeRabbit does not review a commit it has reviewed, so an extra `review` costs nothing.
+- Never for a draft, a closed pull request or one from a fork, so an outsider's pushes do not use the app's allowance.
+- **A stop in between:** a post left open is settled by its comment with the marker, as for `comment`.
 
 ### When the approval stays
 
@@ -433,7 +445,7 @@ The Pointsman Worker, for facts through the facts app: `FACTS_GITHUB: "app"`, `F
 ## Not yet
 
 - **Check-run conclusions** other than `neutral` (for example `failure` for a decision that should block): the design leaves them open.
-- **Paid reviews and CodeRabbit commands** (the design's `pay`, `coderabbit-approve`, `check`, `request-review`): not in the list of actions. CodeRabbit ignores commands from a GitHub App (pointsman#220), so a person or an agent posts them. Copilot reviews are [`copilot_review`](#copilot-reviews).
+- **Paid reviews** (the design's `pay`): not in the list of actions; a person or an agent posts `review --use-credits`. The free CodeRabbit commands are [`coderabbit`](#coderabbit-commands), Copilot reviews are [`copilot_review`](#copilot-reviews).
 - **Commit statuses.** A `status` event names a commit, not a pull request, so it starts no run; a finished check suite does.
 - **One commit in two pull requests** (one branch to two bases) gets a check run from each.
 - **Pull requests from forks.** GitHub lists no pull requests on a fork's check suites, so only the pull request's own events start a run.

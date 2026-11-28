@@ -140,7 +140,7 @@ export function settingsWithObjects(env: Record<string, unknown>): { settings: C
 export { actsOnGitHub, asButtons, BUTTONS, readsContents, readsDiff, connectorSettings, CONNECTOR_SETTINGS, checkName, ACTION_KINDS, type ActionSpec, type AnswerSettings, type ConnectorSettings, type RunOptions, type SignalColour, type SignalSpec } from './settings.ts';
 export { actionOf, checkDecision, engineSetting, httpEngine, ENGINE_BINDING, type CheckedAnswer, type DecideBody, type EngineAnswer, type EngineClient, type EngineSetting, type ResolveBody } from './engine.ts';
 export { COMMENT_MARKER, DEFAULT_SIGNALS, MAX_COLUMNS, SIGNAL_WORDS, STATIONS, answersOf, checkText, clean, columns, commentBody, CLOSED_TEXT, NO_REVIEWS, lineArt, positionOf, reviewStateOf, signalOf, switchArt, type Position, type ReviewRef, type ReviewSummary, type HeadReviews, type Signal, type Station } from './comment.ts';
-export { HEADS_KEPT, PullRequestWork, UNCLEAR_MS, type Accepted, type Decision } from './pull-request.ts';
+export { CODERABBIT_MAX_POSTS, CODERABBIT_REPEAT_MS, HEADS_KEPT, PullRequestWork, UNCLEAR_MS, type Accepted, type Decision } from './pull-request.ts';
 export { RetryError } from './retry.ts';
 export { authorText } from './description.ts';
 export { checkOutput, notActedOnOutput, type ActOutcome, type CheckView } from './check-output.ts';

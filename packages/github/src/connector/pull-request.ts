@@ -29,7 +29,7 @@ import { type CheckRunOutput, type ConnectorGitHub, GitHubError, GitHubHistoryLi
 import type { BotReview, PullRequestTarget } from './webhook.ts';
 import { authorText, MAX_BODY, MAX_TITLE } from './description.ts';
 import { type Acts, type Asked, type Checks, type Clearing, type CommentRecord, type Given, type Kept, type ObjectStorage, type Rechecks, type ReviewsSeen, type Shown, slim } from './records.ts';
-import { type ActOutcome, checkOutput, describe, type NotActed, notActedOnOutput } from './check-output.ts';
+import { type ActOutcome, checkOutput, coderabbitText, describe, type NotActed, notActedOnOutput } from './check-output.ts';
 import { RetryError, retrying } from './retry.ts';
 
 /** An event, as the webhook passes it on. */
@@ -55,6 +55,18 @@ const OWN_REVIEWS_MAX = 50;
 
 /** An unclear action (its run stopped after the record) is left alone this long before it may be done again (design: 10 minutes). */
 export const UNCLEAR_MS = 10 * 60_000;
+/** A CodeRabbit command may be posted again on the same commit after this long (the service may have ignored it). */
+export const CODERABBIT_REPEAT_MS = 10 * 60_000;
+/** At most this many posts of one CodeRabbit command per commit and profile. */
+export const CODERABBIT_MAX_POSTS = 3;
+
+/**
+ * The record of an action: one per profile and kind, and for CodeRabbit one
+ * per command (rate_limit, review and approve on one commit). Joined with
+ * `-`, so no CodeRabbit key ends in `:approve`, which marks the app's own
+ * approvals (profile ids have no `:`).
+ */
+export const actKey = (profile: string, spec: ActionSpec): string => (spec.do === 'coderabbit' ? `${profile}:coderabbit-${spec.command}` : `${profile}:${spec.do}`);
 
 /**
  * The same pull request as the one decided on: the same head commit and the
@@ -848,10 +860,16 @@ export class PullRequestWork {
     if (spec.do === 'approve' && approveBlocked) return { kind: 'skipped', text: 'approve: not done, an older approval could not be dismissed' };
     // An outsider's pushes never spend the Copilot allowance.
     if (spec.do === 'copilot_review' && (pr.fork || !pr.open)) return { kind: 'skipped', text: 'copilot_review: not done for a closed pull request or one from a fork' };
+    // An outsider's pushes never use the app's CodeRabbit allowance; a draft is not ready for a review.
+    if (spec.do === 'coderabbit' && (pr.fork || !pr.open || pr.draft)) return { kind: 'skipped', text: 'coderabbit: not done for a draft, a closed pull request or one from a fork' };
 
-    const key = `${profile}:${spec.do}`;
+    const key = actKey(profile, spec);
     const record = acts.done[key];
-    if (record?.state === 'done') return { kind: 'done', text: `${describe(spec)} (already done for this commit)` };
+    // CodeRabbit may ignore a command (busy, rate limited) and `rate limit` needs a fresh answer:
+    // posted again on the same commit after CODERABBIT_REPEAT_MS, at most CODERABBIT_MAX_POSTS times.
+    const repeat = spec.do === 'coderabbit' && record?.state === 'done'
+      && this.now() - record.at >= CODERABBIT_REPEAT_MS && (record.count ?? 1) < CODERABBIT_MAX_POSTS;
+    if (record?.state === 'done' && !repeat) return { kind: 'done', text: `${describe(spec)} (already done for this commit)` };
     if (record?.state === 'failed') return { kind: 'skipped', text: `${spec.do}: failed earlier; not tried again for this commit` };
     if (record?.state === 'pending') {
       const traced = await this.#tracedOrUnknown(target, pr, profile, spec);
@@ -928,19 +946,23 @@ export class PullRequestWork {
       // Not tried again for this commit by the run itself: a later review event decides again.
       if (requested === 'unknown') return { kind: 'skipped', text: 'approve: not done, more than 100 reviews and no review rule: whether a change request stands cannot be told' };
     }
-    acts.done[key] = { decision: decision.decision_id, state: 'pending', at: this.now(), base: pr.base };
+    // A new post counts one more; a retry of a post left pending (no trace) keeps the count it reserved,
+    // so the limit holds even when the earlier comments are gone.
+    const count = spec.do !== 'coderabbit' ? {}
+      : { count: record?.state === 'pending' ? (record.count ?? 1) : (repeat ? (record?.count ?? 1) : 0) + 1 };
+    acts.done[key] = { decision: decision.decision_id, state: 'pending', at: this.now(), base: pr.base, ...count };
     await this.#storage.put({ acts });
     try {
       await retrying(() => this.#perform(target, pr, profile, decision, spec));
     } catch (err) {
       if (err instanceof RetryError) throw err;
       // Not better on a retry (a missing label, no permission): shown on the check run, not done again for this commit.
-      acts.done[key] = { decision: decision.decision_id, state: 'failed', at: this.now(), base: pr.base };
+      acts.done[key] = { decision: decision.decision_id, state: 'failed', at: this.now(), base: pr.base, ...count };
       await this.#storage.put({ acts });
       console.error(`github connector: ${target.repo}#${target.number} ${profile} ${spec.do}: ${err instanceof Error ? err.message : String(err)}`);
       return { kind: 'skipped', text: `${spec.do}: failed (${err instanceof GitHubError && err.status ? err.status : 'error'}); not tried again for this commit` };
     }
-    acts.done[key] = { decision: decision.decision_id, state: 'done', at: this.now(), base: pr.base };
+    acts.done[key] = { decision: decision.decision_id, state: 'done', at: this.now(), base: pr.base, ...count };
     await this.#storage.put({ acts });
     if (spec.do === 'approve') {
       const moved = await this.#movedWhileApproved(target, pr, profile, acts);
@@ -997,6 +1019,10 @@ export class PullRequestWork {
         return;
       case 'copilot_review':
         return this.#github.requestCopilot(repo, number);
+      case 'coderabbit':
+        // The command on a line of its own, as a person writes it; the marker and footer around it (#220).
+        await this.#github.createComment(repo, number, `${markerOf(pr.head, profile, `coderabbit-${spec.command}`)}\n@coderabbitai ${coderabbitText(spec.command)}\n\n<sub>Pointsman, decision \`${decision.decision_id}\` on ${pr.head.slice(0, 7)}</sub>`);
+        return;
     }
   }
 
@@ -1035,6 +1061,8 @@ export class PullRequestWork {
         return false;
       case 'copilot_review':
         return this.#github.copilotAsked(repo, number, pr.head);
+      case 'coderabbit':
+        return this.#github.findComment(repo, number, markerOf(pr.head, profile, `coderabbit-${spec.command}`));
     }
   }
 

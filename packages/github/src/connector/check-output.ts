@@ -6,7 +6,7 @@
 // writes them (pull-request.ts).
 
 import { actionOf, type CheckedAnswer, type Decision } from './engine.ts';
-import { asButtons, type ActionSpec, type SignalSpec } from './settings.ts';
+import { asButtons, type ActionSpec, type CodeRabbitCommand, type SignalSpec } from './settings.ts';
 import { checkText, clean, commandFor, type Position, type Station, signalMark, signalOf } from './comment.ts';
 import type { CheckRunOutput } from './github.ts';
 import { LOGIN } from './records.ts';
@@ -20,6 +20,9 @@ export type ActOutcome =
 /** What is not acted on: an answer that is not a decision, a test decision, or a question that could not be read back. */
 export type NotActed = Exclude<CheckedAnswer, { kind: 'decision' }> | { kind: 'unreadable'; status: string };
 
+/** The text after the mention: `rate limit` has a space where the setting has `_`. */
+export const coderabbitText = (command: CodeRabbitCommand): string => (command === 'rate_limit' ? 'rate limit' : command);
+
 /** The check run for a decision: neutral, so it never blocks a merge; it says which action was done or why not. */
 export function describe(spec: ActionSpec): string {
   switch (spec.do) {
@@ -29,6 +32,7 @@ export function describe(spec: ActionSpec): string {
     case 'approve': return 'approved this commit';
     case 'keep_approval': return 'approval of this commit kept';
     case 'copilot_review': return 'review requested from Copilot';
+    case 'coderabbit': return `CodeRabbit command posted: ${coderabbitText(spec.command)}`;
   }
 }
 
