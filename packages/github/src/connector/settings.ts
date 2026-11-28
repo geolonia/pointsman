@@ -93,9 +93,20 @@ export type ActionSpec =
    * Ask Copilot for a review of the head (no settings: the reviewer is fixed).
    * At most one Copilot review per head, whoever asked; never for a fork.
    */
-  | { do: 'copilot_review' };
+  | { do: 'copilot_review' }
+  /**
+   * One CodeRabbit command as a comment (fixed text, never text from the pull
+   * request). CodeRabbit acts on it only when the app has a review seat
+   * (geolonia/pointsman#220). Never for a draft, a closed pull request or one
+   * from a fork.
+   */
+  | { do: 'coderabbit'; command: CodeRabbitCommand };
 
-export const ACTION_KINDS = ['comment', 'label', 'request_reviewer', 'approve', 'keep_approval', 'copilot_review'] as const;
+/** The CodeRabbit commands the connector may post (free ones only: no paid review). */
+export const CODERABBIT_COMMANDS = ['review', 'approve', 'rate_limit'] as const;
+export type CodeRabbitCommand = (typeof CODERABBIT_COMMANDS)[number];
+
+export const ACTION_KINDS = ['comment', 'label', 'request_reviewer', 'approve', 'keep_approval', 'copilot_review', 'coderabbit'] as const;
 
 const LABEL = /^\S(?:.{0,48}\S)?$/;
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
@@ -134,6 +145,10 @@ function actionSpec(v: unknown, where: string): ActionSpec {
     case 'copilot_review':
       only([]);
       return { do: 'copilot_review' };
+    case 'coderabbit':
+      only(['command']);
+      if (!CODERABBIT_COMMANDS.includes(o.command as CodeRabbitCommand)) throw new ConfigError(`${where}: "command" must be one of ${CODERABBIT_COMMANDS.join(', ')}`);
+      return { do: 'coderabbit', command: o.command as CodeRabbitCommand };
     default:
       throw new ConfigError(`${where}: "do" must be one of ${ACTION_KINDS.join(', ')}`);
   }
