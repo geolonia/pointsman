@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { lookupFacts, resultError } from '../../src/facts';
-import { coderabbitModule, CodeRabbitFactProvider, ignoredBy, billableIn, headSince, outsideBlocks, plain } from '@pointsman/coderabbit';
+import { coderabbitModule, CodeRabbitFactProvider, ignoredBy, billableIn, headSince, outsideBlocks, plain, statusesFromRuns } from '@pointsman/coderabbit';
 import { ConfigError } from '@pointsman/module-api';
 import { changeSignature, GitHubFactProvider, hunkRanges, movedStart, TokenAuth } from '@pointsman/github';
 import { ModuleRouter, type FactProvider } from '../../src/facts';
@@ -179,6 +179,24 @@ describe('CodeRabbit (coderabbit)', () => {
       const otherApp = run('completed', 'success', 'Finished', 'Result: Success - Review completed', AFTER, { id: 1 });
       const otherName = run('completed', 'success', 'Finished', 'Result: Success - Review completed', AFTER, crApp, 'Something else');
       expect(await values(routes({ [RUNS]: () => runs(otherApp, otherName) }))).toMatchObject({ reviewed_head: false, in_progress: false });
+    });
+
+    it('a review that ran gives its start and its result, as the statuses did; a skipped run only its result', () => {
+      const START = '2026-10-22T02:00:00Z';
+      const END = '2026-10-22T02:20:00Z';
+      const AppRun = (status: string, conclusion: string | null, summary: string, started: string, completed: string) => ({ name: 'CodeRabbit', status, conclusion, title: 'Finished', summary, started, completed });
+      const finished = statusesFromRuns([AppRun('completed', 'success', 'Result: Success - Review completed', START, END)]);
+      expect(finished.map((s) => [s.description, s.at])).toEqual([['Review completed', END], ['Review in progress', START]]);
+      expect(finished.every((s) => s.by.login === 'coderabbitai[bot]' && s.by.id === 136622811)).toBe(true);
+      const skipped = statusesFromRuns([AppRun('completed', 'skipped', 'Result: Skipped - Review skipped: automatic reviews are disabled', START, END)]);
+      expect(skipped.map((s) => [s.description, s.at])).toEqual([['Review skipped: automatic reviews are disabled', END]]);
+      // No summary in the expected form: the title.
+      expect(statusesFromRuns([AppRun('completed', 'success', '', START, END)]).map((s) => s.description)).toEqual(['Finished', 'Review in progress']);
+    });
+
+    it('in_progress for a queued run that has no time yet', async () => {
+      const queued = { ...run('queued', null, '', ''), started_at: null, completed_at: null };
+      expect(await values(routes({ [RUNS]: () => runs(queued) }))).toMatchObject({ in_progress: true });
     });
 
     it('a check-run answer GitHub cannot have given makes the fact missing, never "no review"', async () => {

@@ -110,8 +110,9 @@ export interface AppRun {
   conclusion: string | null;
   title: string;
   summary: string;
-  /** When it completed, or else when it started. */
-  at: string;
+  /** When it started and when it completed ('' when GitHub gives none). */
+  started: string;
+  completed: string;
 }
 
 export function appRuns(v: unknown, app: number): AppRun[] {
@@ -127,7 +128,8 @@ export function appRuns(v: unknown, app: number): AppRun[] {
       conclusion: typeof r.conclusion === 'string' ? r.conclusion : null,
       title: typeof output.title === 'string' ? output.title : '',
       summary: typeof output.summary === 'string' ? output.summary : '',
-      at: time(r.completed_at ?? r.started_at),
+      started: time(r.started_at),
+      completed: time(r.completed_at),
     }];
   });
 }

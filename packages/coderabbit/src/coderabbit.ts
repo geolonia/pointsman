@@ -37,17 +37,17 @@ const RESULT = /^Result: [A-Za-z]+ - ([^\n]+)/;
  * summary ("Review completed", "Review skipped: …"), or else its title.
  */
 export function statusesFromRuns(runs: AppRun[]): Status[] {
-  return runs.filter((r) => r.name === STATUS_CONTEXT).map((r) => {
-    const done = r.status === 'completed';
-    const result = RESULT.exec(r.summary)?.[1]?.trim();
-    return {
-      context: STATUS_CONTEXT,
-      state: !done ? 'pending' : r.conclusion === 'success' || r.conclusion === 'skipped' || r.conclusion === 'neutral' ? 'success' : 'failure',
-      description: !done ? IN_PROGRESS : result || r.title,
-      // The run is the app's own: its bot account, as a status of the app would name it.
-      by: { login: CODERABBIT.login, id: CODERABBIT.id, bot: true },
-      at: r.at,
-    };
+  // The run is the app's own: its bot account, as a status of the app would name it.
+  const by = { login: CODERABBIT.login, id: CODERABBIT.id, bot: true };
+  return runs.filter((r) => r.name === STATUS_CONTEXT).flatMap((r): Status[] => {
+    const inProgress = { context: STATUS_CONTEXT, state: 'pending', description: IN_PROGRESS, by, at: r.started };
+    if (r.status !== 'completed') return [inProgress];
+    const done = r.conclusion === 'success' || r.conclusion === 'skipped' || r.conclusion === 'neutral';
+    const result = { context: STATUS_CONTEXT, state: done ? 'success' : 'failure', description: RESULT.exec(r.summary)?.[1]?.trim() || r.title, by, at: r.completed || r.started };
+    // A review that ran: its start too, as the statuses had it ("Review in progress", then the result),
+    // so a review that started soon after a paid command counts for it however long it took.
+    // The result first: at the same time, it is the latest (the sort is stable).
+    return r.conclusion === 'success' && r.started ? [result, inProgress] : [result];
   });
 }
 
@@ -193,7 +193,9 @@ export function reviewValues(reviews: Review[], head: Status[], headSha: string)
   return {
     reviewed_any: own.length > 0 || reviewedHead,
     reviewed_head: reviewedHead,
-    in_progress: latestStatus(head)?.description === IN_PROGRESS,
+    // A queued run may have no time yet: it is in progress all the same.
+    in_progress: latestStatus(head)?.description === IN_PROGRESS
+      || head.some((s) => statusByCodeRabbit(s) && s.description === IN_PROGRESS && !Number.isFinite(Date.parse(s.at))),
     approved_head: verdict?.state === 'APPROVED' && verdict.commit === headSha,
     changes_requested: verdict?.state === 'CHANGES_REQUESTED',
     // From its latest review with text: an approval without text does not take findings back.
