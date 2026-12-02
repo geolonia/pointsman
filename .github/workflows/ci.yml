@@ -15,9 +15,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same pull request supersedes the running check.
+# A newer push to the same pull request supersedes the running check. Other
+# runs (main, schedules, manual) each get a group of their own, so none of
+# them is skipped.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
