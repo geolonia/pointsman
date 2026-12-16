@@ -83,9 +83,9 @@ async function register(t: Setup, name = 'Test client') {
   return (await res.json<{ client_id: string }>()).client_id;
 }
 
-/** Up to the consent page; returns the page and what the client keeps. */
-async function startLogin(t: Setup, name?: string) {
-  const clientId = await register(t, name);
+/** Up to the consent page; returns the page and what the client keeps. A new client unless `client` is given. */
+async function startLogin(t: Setup, name?: string, client?: string) {
+  const clientId = client ?? await register(t, name);
   const verifier = crypto.randomUUID() + crypto.randomUUID();
   const q = new URLSearchParams({
     response_type: 'code',
@@ -109,9 +109,9 @@ async function allow(t: Setup, handle: string) {
   return new URL(res.headers.get('location')!);
 }
 
-/** The whole sign-in as `login`; returns an access token. */
-async function signIn(t: Setup, who = 'octo', id?: number) {
-  const { handle, clientId, verifier } = await startLogin(t);
+/** The whole sign-in as `login`; returns an access token. A new client unless `client` is given. */
+async function signIn(t: Setup, who = 'octo', id?: number, client?: string) {
+  const { handle, clientId, verifier } = await startLogin(t, undefined, client);
   const github = await allow(t, handle);
   t.github.issue('gh-code', who, github.searchParams.get('code_challenge')!, id);
   const back = await t.send(`/callback?code=gh-code&state=${github.searchParams.get('state')}`);
@@ -211,6 +211,31 @@ describe('GitHub login for /mcp', () => {
     expect(res.status).toBe(200);
     const token = (await res.json<{ access_token: string }>()).access_token;
     expect((await rpc(t, token, 'tools/list')).status).toBe(200);
+  });
+
+  it('a new sign-in with a metadata-document client revokes the earlier grant', async () => {
+    const t = setup();
+    // A client named by the URL of its metadata document (CIMD), as MCP clients are.
+    const clientId = `https://client.test/${crypto.randomUUID()}/client.json`;
+    const document = { client_id: clientId, client_name: 'Shared client', redirect_uris: [CLIENT_REDIRECT], token_endpoint_auth_method: 'none' };
+    const realFetch = globalThis.fetch;
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      return url === clientId ? Response.json(document, { headers: { 'cache-control': 'no-store' } }) : realFetch(input, init);
+    });
+    try {
+      const first = await signIn(t, 'octo', 1000, clientId);
+      expect(first.clientId).toBe(clientId);
+      expect((await rpc(t, first.token, 'tools/list')).status).toBe(200);
+      const second = await signIn(t, 'octo', 1000, clientId);
+      expect((await rpc(t, second.token, 'tools/list')).status).toBe(200);
+      // The earlier grant is gone: its access token and its refresh token.
+      expect((await rpc(t, first.token, 'tools/list')).status).toBe(401);
+      const res = await t.send('/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: first.refresh!, client_id: clientId }) });
+      expect(res.status).toBe(400);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('refuses a GitHub user without an account id', async () => {
