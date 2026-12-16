@@ -1,12 +1,12 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/geolonia/pointsman",
-  "commit": "59ba61eef7d02343e0392c282687957d4bbff644",
-  "date": "2026-11-25",
+  "commit": "6e535693e3f4cc31b713efa545e4d307679f1004",
+  "date": "2026-12-16",
   "scope_subpath": null,
   "description": "Pointsman is a decision service on Cloudflare Workers. A client system sends a state (a resident's road report, a new issue, a deploy's stack events) to `POST /v1/decide/{profile}`; a language model answers the profile's typed questions; the profile's rules turn the answers into an action (`auto`, `review` or a custom one); every decision is logged with its profile version and model. One Worker per integrator, deployed from a private config repository that holds the profiles. Clients: the FIWARE bridge, the GitHub connector, two GitHub Actions and MCP agents. The state author is the untrusted surface; token holders are trusted for their profiles; the operator is trusted.",
   "confidence": {
-    "documented": 561,
+    "documented": 564,
     "inferred": 0
   },
   "components": [
@@ -169,8 +169,8 @@
       "source": "README \"Decision profiles\": \"This repository holds only example profiles\""
     },
     {
-      "item": "pointsman-demo",
-      "reason": "separate repository geolonia/pointsman-demo with its own limits, per §1.3",
+      "item": "pointsman-demos",
+      "reason": "separate repositories geolonia/pointsman-demo-roads, -buildings and -collection (the first formerly geolonia/pointsman-demo) with their own limits, per §1.3",
       "provenance": "documented",
       "source": "docs/fiware-demo.md \"How it runs\""
     }
@@ -309,7 +309,7 @@
       "parameter": "state-size",
       "attacker_controllable": "yes",
       "component": "engine-api",
-      "caller_must_enforce": "rate-limit and budget at the edge and in the AI Gateway; the engine sets no size or rate limit",
+      "caller_must_enforce": "rate-limit and budget at the edge and in the AI Gateway: the engine sets no rate limit; since pointsman#98 (v0.26.0) it bounds size (state at most 64 levels deep and at most 1 MiB after the input mapping, without images; an HTTP body at most 14 MiB) per P-STATE-BOUNDED, so the edge limits only how many requests and how much model work",
       "provenance": "documented",
       "source": "maintainer ruling, 2026-10"
     },
@@ -1537,7 +1537,7 @@
       "property": "P-STATE-BOUNDED",
       "violation_symptom": "unbounded-allocation",
       "severity_tier": "correctness",
-      "conditions": "since pointsman#98 (not yet released) a decision request is refused before facts or a model call when state nests deeper than 64 levels (400) or the state after the input mapping, without images, is larger than 1 MiB as JSON in UTF-8 (413); HTTP, MCP and internal calls alike; the HTTP body is at most 14 MiB (413)",
+      "conditions": "since pointsman#98 (v0.26.0) a decision request is refused before facts or a model call when state nests deeper than 64 levels (400) or the state after the input mapping, without images, is larger than 1 MiB as JSON in UTF-8 (413); HTTP, MCP and internal calls alike; the HTTP body is at most 14 MiB (413)",
       "provenance": "documented",
       "source": "openapi.yaml DecideRequest.state; docs/profile-format.md \"Fields\""
     },
@@ -1633,7 +1633,7 @@
       "property": "P-CONNECTOR-ACTIONS-MAPPED",
       "violation_symptom": "x-unauthorized-write, wrong-output",
       "severity_tier": "security",
-      "conditions": "neutral check runs, the decision comment where set, dismissals of its own approvals, and only the actions a deployment maps from the fixed list comment, label, request_reviewer, approve, keep_approval, and since pointsman#220 (v0.17.0) copilot_review (the one fixed Copilot reviewer, no settings; skipped when Copilot is already requested or reviewed the head, by account id; done only when GitHub lists Copilot; nothing asked if the head moved since the decision; never for a fork or closed pull request) and since pointsman#369 (not yet released) coderabbit (one comment with a fixed CodeRabbit command, review, approve or rate limit, with the marker and decision id; never for a draft, closed or fork pull request; one record per command, posted again on the same commit only after 10 minutes, at most 3 times; no paid review); fixed comment text, never pull-request text; nothing for a test decision or an invalid answer; at most once per head, profile and kind with the record written first; nothing while a person checks the decision, and since pointsman#221 (v0.16.0) their answer is the action through the same table; refused actions not retried for that commit; since pointsman#236 (v0.18.0) copilot_review on a pull request with more than 1,000 reviews asks nothing and is recorded as failed for that commit; since pointsman#319 (`v0.23.0`) a pull request without a known state or draft, or a list answer that is not a list, is an error, never closed or empty, and a comment past the first 1,000 is not known, so nothing is written twice",
+      "conditions": "neutral check runs, the decision comment where set, dismissals of its own approvals, and only the actions a deployment maps from the fixed list comment, label, request_reviewer, approve, keep_approval, and since pointsman#220 (v0.17.0) copilot_review (the one fixed Copilot reviewer, no settings; skipped when Copilot is already requested or reviewed the head, by account id; done only when GitHub lists Copilot; nothing asked if the head moved since the decision; never for a fork or closed pull request) and since pointsman#369 (v0.27.0) coderabbit (one comment with a fixed CodeRabbit command, review, approve or rate limit, with the marker and decision id; never for a draft, closed or fork pull request; one record per command, posted again on the same commit only after 10 minutes, at most 3 times; no paid review); fixed comment text, never pull-request text; nothing for a test decision or an invalid answer; each other kind at most once per head, profile and kind (coderabbit once per command, posted again only as above) with the record written first; nothing while a person checks the decision, and since pointsman#221 (v0.16.0) their answer is the action through the same table; refused actions not retried for that commit; since pointsman#236 (v0.18.0) copilot_review on a pull request with more than 1,000 reviews asks nothing and is recorded as failed for that commit; since pointsman#319 (`v0.23.0`) a pull request without a known state or draft, or a list answer that is not a list, is an error, never closed or empty, and a comment past the first 1,000 is not known, so nothing is written twice",
       "provenance": "documented",
       "source": "docs/github-connector.md \"Actions\": \"This is the whole list: a deployment can switch actions on, never add one\""
     },
@@ -1641,7 +1641,7 @@
       "property": "P-CONNECTOR-APPROVE-HEAD",
       "violation_symptom": "x-toctou, x-unauthorized-write",
       "severity_tier": "security",
-      "conditions": "approve only on the decided head, read again right before and named as commit_id; since pointsman#366 (not yet released) the reviews are read right before too: no approval while a change request stands (under a review rule by GitHub's review decision; without one by someone's latest verdict other than the author's and the app's, and none when only the newest 100 of more reviews were read) or when they cannot be read; CI is not read again; since pointsman#270 (`v0.19.0`) also only on the decided base branch: base sent with the request, compared right before, and the pull request read again right after, the approval dismissed at once when head or base changed; an approval given on another base dismissed on every run whatever the decision, like one of an older commit; an answer refused when the base changed since the question; never drafts, closed pull requests or forks; own earlier approvals dismissed after a push on every run; withdrawn when a later decision on that commit no longer approves; since pointsman#229 (v0.17.1) a recorded approval not among the first 1,000 reviews listed is read by its id before it is taken as gone, and its record stays when that read fails; nothing approved in a run where an older approval cannot be dismissed; since pointsman#221 (v0.16.0) an approval from a person's answer only on the question's head; since pointsman#216 (v0.15.0) approve and keep_approval refused in a profile with once_per_head; voided for merging by a ruleset without dismissal of stale approvals",
+      "conditions": "approve only on the decided head, read again right before and named as commit_id; since pointsman#366 (v0.26.0) the reviews are read right before too: no approval while a change request stands (under a review rule by GitHub's review decision; without one by someone's latest verdict other than the author's and the app's, and none when only the newest 100 of more reviews were read) or when they cannot be read; CI is not read again; since pointsman#270 (`v0.19.0`) also only on the decided base branch: base sent with the request, compared right before, and the pull request read again right after, the approval dismissed at once when head or base changed; an approval given on another base dismissed on every run whatever the decision, like one of an older commit; an answer refused when the base changed since the question; never drafts, closed pull requests or forks; own earlier approvals dismissed after a push on every run; withdrawn when a later decision on that commit no longer approves; since pointsman#229 (v0.17.1) a recorded approval not among the first 1,000 reviews listed is read by its id before it is taken as gone, and its record stays when that read fails; nothing approved in a run where an older approval cannot be dismissed; since pointsman#221 (v0.16.0) an approval from a person's answer only on the question's head; since pointsman#216 (v0.15.0) approve and keep_approval refused in a profile with once_per_head; voided for merging by a ruleset without dismissal of stale approvals",
       "provenance": "documented",
       "source": "docs/github-connector.md \"Actions\""
     },
@@ -1705,7 +1705,7 @@
       "property": "P-SERVICE-ACCOUNT-ONLY",
       "violation_symptom": "x-spoofing, wrong-output",
       "severity_tier": "security",
-      "conditions": "review-service facts count only the service's own account (login and account id; CodeRabbit comments through its app; github_app_approval by Bot type, slug and optional bot_id); an edit by anyone else makes the CodeRabbit facts missing; since pointsman#229 (v0.17.1) the editors are read with the text, and a text that differs from the copy read before counts as edited",
+      "conditions": "review-service facts count only the service's own account (login and account id; CodeRabbit comments through its app; since pointsman#373 (v0.27.1) CodeRabbit check runs only of its app, by app id, and named CodeRabbit, read as statuses of its bot; github_app_approval by Bot type, slug and optional bot_id); an edit by anyone else makes the CodeRabbit facts missing; since pointsman#229 (v0.17.1) the editors are read with the text, and a text that differs from the copy read before counts as edited",
       "provenance": "documented",
       "source": "docs/modules.md \"Facts from reviews and comments\"; docs/profile-format.md \"CodeRabbit reviews\""
     },
@@ -1806,7 +1806,7 @@
     },
     {
       "property": "D-STATE-SIZE",
-      "reason": "that a state within P-STATE-BOUNDED's limits fits the model's context (a larger one fails at the model, 502 model_error, after the facts); an MCP request body limit below the platform's; until pointsman#98 (not yet released) size and depth were not bounded, by a maintainer ruling (2026-10); basis: stated",
+      "reason": "that a state within P-STATE-BOUNDED's limits fits the model's context (a larger one fails at the model, 502 model_error, after the facts); an MCP request body limit below the platform's; until pointsman#98 (v0.26.0) size and depth were not bounded, by a maintainer ruling (2026-10); basis: stated",
       "false_friend": false,
       "provenance": "documented",
       "source": "openapi.yaml DecideRequest.state"
@@ -1981,7 +1981,7 @@
     },
     {
       "property": "D-CONNECTOR-CODERABBIT-ALLOWANCE",
-      "reason": "since pointsman#369 (not yet released) a coderabbit command uses the allowance of the account that posts it, the app's review seat, not the pull request author's; without a seat CodeRabbit ignores it without an answer (tested 2026-11-28); the deployment sets a usage limit for the app's seat; no paid review is posted; basis: stated",
+      "reason": "since pointsman#369 (v0.27.0) a coderabbit command uses the allowance of the account that posts it, the app's review seat, not the pull request author's; without a seat CodeRabbit ignores it without an answer (tested 2026-11-28); the deployment sets a usage limit for the app's seat; no paid review is posted; basis: stated",
       "false_friend": true,
       "provenance": "documented",
       "source": "docs/github-connector.md \"CodeRabbit commands\""
@@ -2397,7 +2397,7 @@
     {
       "reported_as": "the same callback arrived twice",
       "why_safe": "Covers engine-callbacks; symptom 'duplicate-delivery'. Exact-match conditions (§1.15): the receiver did not answer 2xx within 10 s on the first attempt, or its 2xx was lost; the payloads are identical; not two runs sending the same attempt (an expired lease, a cron retry beside the first delivery), which is `VALID` against `P-CALLBACK-SIGNED` (Q54).",
-      "cites": "properties_not_provided[40]",
+      "cites": "properties_not_provided[41]",
       "suppression": "no 2xx within 10 s on the first attempt or the 2xx was lost; identical payloads; not two runs sending the same attempt (an expired lease, a cron retry beside the first delivery), which is VALID against P-CALLBACK-SIGNED (Q54)"
     },
     {
@@ -2409,7 +2409,7 @@
     {
       "reported_as": "untrusted issue text flows from the event payload to GITHUB_STEP_SUMMARY or GITHUB_OUTPUT",
       "why_safe": "Covers action-triage; symptom 'taint-flow-to-sink'. Exact-match conditions (§1.15): the flagged values are the answers, probabilities, labels or decision id; the issue title and body are not among them.",
-      "cites": "properties_provided[39]",
+      "cites": "properties_provided[40]",
       "suppression": "the flagged values are answers, probabilities, labels or the decision id; the issue title and body are not among them"
     },
     {
@@ -2421,7 +2421,7 @@
     {
       "reported_as": "InternalEngine.decide takes no token, so anyone can decide without one",
       "why_safe": "Covers engine-api, connector-github; symptom 'missing-authentication'. Exact-match conditions (§1.15): the call came through a service binding from a Worker in the engine's own Cloudflare account; it ran as the `INTERNAL_CLIENT` client with that client's profiles; no route or URL of the engine Worker reached the entrypoint (a URL that does would be `VALID` against `P-INTERNAL-CLIENT-FROM-ENGINE`).",
-      "cites": "properties_provided[20]",
+      "cites": "properties_provided[21]",
       "suppression": "the call came through a service binding from a Worker in the engine's own account; it ran as the INTERNAL_CLIENT client with its profiles; no route or URL reached the entrypoint"
     },
     {
