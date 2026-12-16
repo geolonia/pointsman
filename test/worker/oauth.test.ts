@@ -231,8 +231,11 @@ describe('GitHub login for /mcp', () => {
       expect((await rpc(t, second.token, 'tools/list')).status).toBe(200);
       // The earlier grant is gone: its access token and its refresh token.
       expect((await rpc(t, first.token, 'tools/list')).status).toBe(401);
-      const res = await t.send('/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: first.refresh!, client_id: clientId }) });
-      expect(res.status).toBe(400);
+      const refresh = (token: string) => t.send('/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: token, client_id: clientId }) });
+      const old = await refresh(first.refresh!);
+      expect(old.status).toBe(400);
+      expect((await old.json<{ error: string }>()).error).toBe('invalid_grant');
+      expect((await refresh(second.refresh!)).status).toBe(200);
     } finally {
       spy.mockRestore();
     }
