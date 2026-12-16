@@ -1705,7 +1705,7 @@
       "property": "P-SERVICE-ACCOUNT-ONLY",
       "violation_symptom": "x-spoofing, wrong-output",
       "severity_tier": "security",
-      "conditions": "review-service facts count only the service's own account (login and account id; CodeRabbit comments through its app; github_app_approval by Bot type, slug and optional bot_id); an edit by anyone else makes the CodeRabbit facts missing; since pointsman#229 (v0.17.1) the editors are read with the text, and a text that differs from the copy read before counts as edited",
+      "conditions": "review-service facts count only the service's own account (login and account id; CodeRabbit comments through its app; since pointsman#373 (v0.27.1) CodeRabbit check runs only of its app, by app id, and named CodeRabbit, read as statuses of its bot; github_app_approval by Bot type, slug and optional bot_id); an edit by anyone else makes the CodeRabbit facts missing; since pointsman#229 (v0.17.1) the editors are read with the text, and a text that differs from the copy read before counts as edited",
       "provenance": "documented",
       "source": "docs/modules.md \"Facts from reviews and comments\"; docs/profile-format.md \"CodeRabbit reviews\""
     },

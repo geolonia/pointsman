@@ -1,7 +1,7 @@
 # threat-model.yaml — derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: pointsman
-prose_version: "threat-model.md@sha256:38c14ae2b60cea9878c3e723f71d58d388fffa0e5fd76dbe9ba3628ff29f99e5"
+prose_version: "threat-model.md@sha256:1917c69fb5541b9250e91c890b65b5f4015ad6fecbfaa1493bb872856dbf1861"
 model_status: accepted
 triage_policy: strict
 confidence: {documented: 481, maintainer: 83, inferred: 0, assumption: 0}
@@ -1930,7 +1930,7 @@ properties_claimed:
     kind: integrity
     components: [engine-facts]
     tier: security-critical
-    conditions: "review-service facts count only the service's own account (login and account id; CodeRabbit comments through its app; github_app_approval by Bot type, slug and optional bot_id); an edit by anyone else makes the CodeRabbit facts missing; since pointsman#229 (v0.17.1) the editors are read with the text, and a text that differs from the copy read before counts as edited"
+    conditions: "review-service facts count only the service's own account (login and account id; CodeRabbit comments through its app; since pointsman#373 (v0.27.1) CodeRabbit check runs only of its app, by app id, and named CodeRabbit, read as statuses of its bot; github_app_approval by Bot type, slug and optional bot_id); an edit by anyone else makes the CodeRabbit facts missing; since pointsman#229 (v0.17.1) the editors are read with the text, and a text that differs from the copy read before counts as edited"
     violation_symptoms: [x-spoofing, wrong-output]
     provenance: {kind: documented, source: "docs/modules.md \"Facts from reviews and comments\"; docs/profile-format.md \"CodeRabbit reviews\""}
   - id: P-CONNECTORS-IN-ENGINE-API-ONLY

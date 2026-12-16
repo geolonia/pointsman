@@ -993,7 +993,7 @@ released pointsman#221 and #222, and amended for `v0.15.0` (pointsman#216,
   maintainer then confirmed it). All fixed. Lesson: a script that follows citations by their text at the old
   release must check which commit wrote each one, and a marker search must
   join wrapped lines.
-- **CodeRabbit's review**: five findings, all places an amendment had
+- **CodeRabbit's review**: five findings, and a sixth in its second round, all places an amendment had
   not reached: a property's new exception missing from the rule next to
   it, and a new limit or action kind stated in the property but not in the
   §1.6 or §1.7 table or the YAML parameter that a triager reads first. Lesson: an

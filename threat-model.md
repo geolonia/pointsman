@@ -587,7 +587,9 @@
   (now with `coderabbit`), the §1.7 row for the size of `state` (now with
   `P-STATE-BOUNDED`'s limits, also in the YAML), and the once-per-head
   rule of `P-CONNECTOR-ACTIONS-MAPPED`, which now names `coderabbit`'s
-  repeats as the exception (prose, YAML, JSON).
+  repeats as the exception (prose, YAML, JSON); and the YAML's
+  `P-SERVICE-ACCOUNT-ONLY`, which now names CodeRabbit's check runs by
+  app id as the prose does.
   The validator and the exporter were run (§1.19).
   Amended 2026-11-29 (still bound to `v0.24.1`), before the code is
   released, for pointsman#373 (pointsman#372): CodeRabbit reports as a
