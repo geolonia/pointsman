@@ -5,7 +5,7 @@ packages:
   - packages/*
   - docs-site
 overrides:
-  # svgo 4.1.0 (via astro, docs site only) still asks for css-what ^7.
-  # 8.1.0 fixes GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff.
-  # Remove once svgo depends on css-what ^8.1.0.
+  # svgo 4.1.0 and its css-select 6.0.0 (via astro, docs site only) still ask
+  # for css-what ^7. 8.1.0 fixes GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff.
+  # Remove once svgo and css-select both allow css-what ^8.1.0.
   css-what: ^8.1.0
