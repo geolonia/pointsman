@@ -954,6 +954,63 @@ released pointsman#221 and #222, and amended for `v0.15.0` (pointsman#216,
   whose wording differs from its definition. Run it at each re-binding,
   not only at the first draft.
 
+## Re-binding to `v0.27.1` (2026-12-16)
+
+- **What it covers**: the amendments of 2026-11-28 and 2026-11-29
+  (pointsman#98, #366, #369 and #373), released in `v0.26.0` to
+  `v0.27.1`, and the retention of #362 (`v0.25.0`), which already named
+  its release. The "not yet released" markers (14 in the prose, 7 in the YAML) now name
+  their release. The demos are named as the three repositories they are
+  now; `geolonia/pointsman-demo` was renamed to
+  `geolonia/pointsman-demo-roads`, and the buildings and collection demos
+  are new. Each mounts the bridge; none gets a model of its own.
+- **Citations**: the amendments since `v0.24.1` were written without the
+  validator, and "moved to their lines after this change" did not hold
+  for citations into files that a later change moved again: 22 pointed at
+  a moved line (most in `src/decide.ts`, which #365 grew by 41 lines, and
+  `src/index.ts`, which #362 grew by 3). A script followed each citation
+  from the commit whose model first contained it to the tag, comparing the
+  files with Python's `difflib`, and printed the ones whose line number
+  changed. One citation of #369 pointed at a comment from the start; it
+  now cites the dismissal in `#movedWhileApproved`.
+- **Also fixed**: `P-STATE-BOUNDED` had no "Voided by" the validator
+  accepts (now "nothing", with the search and the three checks); the
+  confidence count (481 / 83); the JSON, edited by hand since `v0.24.1`,
+  had three known non-findings citing the property before their own,
+  and is regenerated with the exporter and the same hand completion.
+- **Backtest**: the changed areas only, with the two issues since
+  `v0.24.1` whose fix changed a claim, routed by hand (figures in §1.1
+  "Backtest note"). #98, filed as a hardening request, would have closed
+  on `D-STATE-SIZE`, as the issue expected; the maintainer hardened
+  instead. #372 was a `MODEL-GAP`, and its general case still is;
+  candidate below.
+- **Review before ready**: a fresh subagent on another model checked the
+  change and found, among others, that the citation script had moved a
+  correct citation (`HEADS_KEPT`, written by #369 on a line number that
+  already held another citation's text at `v0.24.1`), a marker wrapped
+  across two lines that a search by line missed, and a deployed version
+  tagged as confirmed by the maintainer that only a pin supported. All
+  fixed. Lesson: a script that follows citations by their text at the old
+  release must check which commit wrote each one, and a marker search must
+  join wrapped lines.
+- **Candidate kept out of the model** (an issue if the maintainer wants
+  it): when a review service moves its reporting to another place
+  (CodeRabbit from a commit status to a check run, #372), the CodeRabbit
+  facts read the old place and gave a wrong value (`installed` false), not
+  a missing one. `D-SERVICE-STATE-AS-STATED` covers a change of wording
+  only. In the bank's style: *A fact reads what a collaborator service
+  writes in one place. What does the fact give when the service writes
+  somewhere else?* Proposed answer: a disclaimer that the facts read the
+  places they name, and that a move by the service is found by the
+  module's own checks, not promised by the model.
+- **Run**: the plugin's validator at `192fd60` (90 passed, the length
+  warning only) and its exporter.
+- **Not done**: no recon or surface pass; the "Search:" commands were not
+  re-run (the validator resolves every `file:line` citation, not the
+  searches); the deployed version and the approval mappings (§1.2) were
+  not re-checked, and §1.2 still states the version confirmed on
+  2026-11-25.
+
 ## Files
 
 - `threat-model.md` — the prose model (canonical).
