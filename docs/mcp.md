@@ -69,6 +69,12 @@ Membership is checked at login. Pointsman access tokens last one hour, and a
 login lasts at most 7 days; someone removed from the organization keeps access
 until then.
 
+A person has one login per MCP client: logging in again with the same client
+ends the earlier login. A client that registers itself gets its own client ID
+on each computer. A client that names itself by its metadata document URL uses
+the same client ID on every computer, so logging in with it on one computer
+logs the person out of that client on the others.
+
 ### Setting up GitHub login
 
 1. In the GitHub organization, create a GitHub App (Settings → Developer

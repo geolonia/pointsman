@@ -303,6 +303,11 @@ export async function finishLogin(request: Request, env: OAuthEnv, config: OAuth
     metadata: { login: person.login, id: person.id },
     scope: [],
     props: { login: person.login, id: person.id } satisfies PersonProps,
+    // One grant per person and client, also for a client named by its metadata
+    // document URL (the library's default since 1.4.0 keeps the earlier grants).
+    // Such a client id is shared by every installation of the client, so signing
+    // in again signs the person out of the client elsewhere (docs/mcp.md).
+    revokeExistingGrants: true,
   });
   headers.set('location', redirectTo);
   return new Response(null, { status: 302, headers });
