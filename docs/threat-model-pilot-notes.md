@@ -989,8 +989,8 @@ released pointsman#221 and #222, and amended for `v0.15.0` (pointsman#216,
   correct citation (`HEADS_KEPT`, written by #369 on a line number that
   already held another citation's text at `v0.24.1`), a marker wrapped
   across two lines that a search by line missed, and a deployed version
-  tagged as confirmed by the maintainer that only a pin supported. All
-  fixed. Lesson: a script that follows citations by their text at the old
+  tagged as confirmed by the maintainer that only a pin supported (the
+  maintainer then confirmed it). All fixed. Lesson: a script that follows citations by their text at the old
   release must check which commit wrote each one, and a marker search must
   join wrapped lines.
 - **Candidate kept out of the model** (an issue if the maintainer wants
@@ -1007,9 +1007,8 @@ released pointsman#221 and #222, and amended for `v0.15.0` (pointsman#216,
   warning only) and its exporter.
 - **Not done**: no recon or surface pass; the "Search:" commands were not
   re-run (the validator resolves every `file:line` citation, not the
-  searches); the deployed version and the approval mappings (§1.2) were
-  not re-checked, and §1.2 still states the version confirmed on
-  2026-11-25.
+  searches); the approval mappings (§1.2) were not re-checked. The
+  maintainer confirmed on 2026-12-16 that the deployment runs `v0.27.1`.
 
 ## Files
 

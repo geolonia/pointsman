@@ -569,7 +569,8 @@
   Re-bound 2026-12-16 to `v0.27.1` (pointsman#374): every claim marked
   "not yet released" names its release; the demos are named as the three
   repositories they are now (§1.1 "Sibling models", §1.2, §1.3), the first
-  of them renamed from `geolonia/pointsman-demo`. The amendments since `v0.24.1` were made without the validator,
+  of them renamed from `geolonia/pointsman-demo`; §1.2 on the deployed
+  version, confirmed by the maintainer. The amendments since `v0.24.1` were made without the validator,
   and running it at the bound commit found what they left: 22 code
   citations that pointed at a line a later change had moved (followed to
   their lines at the bound commit, each from the line it pointed at when
@@ -999,8 +1000,8 @@ error in the GitHub facts (`P-FACTS-NEVER-GUESSED`,
 connector's approval rules (`P-CONNECTOR-APPROVE-HEAD`) can approve a
 pull request in a live repository; whether the approval is enough to
 merge is the repository's ruleset (`R-CONNECTOR-APPROVE`).
-As of 2026-11-25 the maintainer's deployment runs engine `v0.24.1`, the
-release this model was bound to until 2026-12-16 *(maintainer, 2026-11)*.
+As of 2026-12-16 the maintainer's deployment runs engine `v0.27.1`, the
+release this model is bound to *(maintainer, 2026-12)*.
 The approval mappings above were not re-checked for this.
 
 Roles, as this model uses them *(maintainer, 2026-10)*:
