@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@astrojs/markdown-remark": "7.3.10",
-    "@astrojs/starlight": "0.43.2",
+    "@astrojs/starlight": "0.43.3",
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@fontsource/ibm-plex-sans": "5.3.1",
     "astro": "7.4.14"
