@@ -33,18 +33,18 @@
     "docs:translations": "node docs-site/scripts/translation-status.mjs"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/vitest-plugin": "^1.13.0",
     "ajv": "^8.20.0",
     "jsonc-parser": "^3.3.1",
-    "oxlint": "1.96.0",
-    "typescript": "^7.0.2",
+    "oxlint": "1.98.0",
+    "typescript": "^7.1.2",
     "vitest": "~4.1.12",
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.176.0"
   },
   "packageManager": "pnpm@12.9.1",
   "dependencies": {
-    "@cloudflare/workers-oauth-provider": "^1.4.2",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@pointsman/github": "workspace:*",
     "@pointsman/coderabbit": "workspace:*",
     "@pointsman/facts-field": "workspace:*",
